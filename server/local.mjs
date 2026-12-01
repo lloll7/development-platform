@@ -18,6 +18,7 @@ const runFile = promisify(execFile);
 const database = process.env.WORKBENCH_MYSQL_DATABASE || 'development_platform';
 const backupScript = fileURLToPath(new URL('../local-workbench.ps1', import.meta.url));
 const dataDirectory = process.env.WORKBENCH_DATA_DIRECTORY || fileURLToPath(new URL('../../development-platform-data', import.meta.url));
+const pagesApiPrefix = '/api/pages/';
 const remoteApi = new Set(['/api/pair', '/api/state', '/api/health', '/api/backup']);
 const staticFiles = new Set([
   'index.html', 'app.js', 'state-store.js', 'backup.js', 'model.js', 'views.js', 'git.js', 'style.css',
@@ -133,12 +134,19 @@ const server = createServer(async (request, response) => {
   response.setHeader('X-Frame-Options', 'DENY');
   try {
     if (request.headers.host !== authority) return json(response, 403, {error: '请通过本机工作台地址访问。'});
-    const pathname = new URL(request.url, origin).pathname;
+    const urlPath = new URL(request.url, origin).pathname;
+    const pagesApi = urlPath.startsWith(pagesApiPrefix);
+    const pathname = pagesApi ? `/api/${urlPath.slice(pagesApiPrefix.length)}` : urlPath;
     const caller = request.headers.origin;
     const fetchSite = request.headers['sec-fetch-site'];
     const sameOrigin = fetchSite !== 'cross-site' && (caller === origin ||
       (fetchSite === 'same-origin' && (!caller || caller === 'null')));
-    if (caller === pagesOrigin && remoteApi.has(pathname)) {
+    if (pagesApi || (caller === pagesOrigin && remoteApi.has(pathname))) {
+      // The browser can omit Origin. This path still requires a pairing code or a token.
+      if (!remoteApi.has(pathname)) return json(response, 404, {error: '接口不存在。'});
+      if (caller && caller !== pagesOrigin && caller !== origin && caller !== 'null') {
+        return json(response, 403, {error: '网页来源未获授权。请通过指定的 GitHub Pages 地址连接。'});
+      }
       response.setHeader('Access-Control-Allow-Origin', pagesOrigin);
       response.setHeader('Vary', 'Origin');
       if (request.method === 'OPTIONS') {

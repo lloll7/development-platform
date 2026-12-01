@@ -15,7 +15,8 @@ let conflict = null;
 let hasLocalChanges = false;
 
 async function mysqlRequest(path, {timeout = 8000, ...options} = {}) {
-  const url = new URL(`./api/${path}`, isLocalMySql ? location.href : localWorkbench);
+  const apiPath = isLocalMySql ? './api/' : './api/pages/';
+  const url = new URL(apiPath + path, isLocalMySql ? location.href : localWorkbench);
   const headers = new Headers(options.headers);
   if (token && path !== 'pair') headers.set('Authorization', `Bearer ${token}`);
   const response = await fetch(url, {...options, headers, cache: 'no-store', signal: AbortSignal.timeout(timeout)});
