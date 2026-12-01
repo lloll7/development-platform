@@ -141,8 +141,12 @@ const server = createServer(async (request, response) => {
     const fetchSite = request.headers['sec-fetch-site'];
     const sameOrigin = fetchSite !== 'cross-site' && (caller === origin ||
       (fetchSite === 'same-origin' && (!caller || caller === 'null')));
-    if (pagesApi || (caller === pagesOrigin && remoteApi.has(pathname))) {
-      // The browser can omit Origin. This path still requires a pairing code or a token.
+    const authPreflight = request.method === 'OPTIONS' && request.headers['access-control-request-headers']
+      ?.split(',').some(header => header.trim().toLowerCase() === 'authorization');
+    const legacyPagesApi = remoteApi.has(pathname) &&
+      (caller === pagesOrigin || pathname === '/api/pair' || request.headers.authorization || authPreflight);
+    if (pagesApi || legacyPagesApi) {
+      // Older pages use the original paths and may omit Origin. Pairing and data still require proof.
       if (!remoteApi.has(pathname)) return json(response, 404, {error: '接口不存在。'});
       if (caller && caller !== pagesOrigin && caller !== origin && caller !== 'null') {
         return json(response, 403, {error: '网页来源未获授权。请通过指定的 GitHub Pages 地址连接。'});

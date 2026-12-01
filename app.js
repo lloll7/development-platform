@@ -819,7 +819,7 @@ async function loadWorkbench() {
   try { state = await loadState() || createSeed(); }
   catch (error) {
     showStorageMode();
-    const message = error.status === 401 ? error.message : '无法读取本机 MySQL。请检查本机服务和浏览器权限。';
+    const message = error.status ? error.message : '无法读取本机 MySQL。请检查本机服务和浏览器权限。';
     databaseNotice(message, loadWorkbench);
     return;
   }
