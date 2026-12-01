@@ -282,3 +282,6 @@ textarea.json-edit-area { display: block; width: 100%; height: 100%; min-height:
   .release-actions { margin-left: 46px; }
   .field-grid { grid-template-columns: 1fr; }
 }
+.database-status { margin: 0.5rem 1rem 0; padding: 0.5rem 0.75rem; color: #334155; background: #fff; border: 1px solid #e2e8f0; border-radius: 0.5rem; }
+.database-status button { margin-inline-start: 0.5rem; }
+.database-status button[hidden] { display: none; }

@@ -3,34 +3,70 @@ import {action, boardPage, completedPage, completedRows, e, formatDone, formatDu
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
 import {mergeBackup, readBackup, writeBackup} from './backup.js';
+import {hasSavedState, loadState, stateKey, storeState, usesMySql, waitForWrites} from './state-store.js';
 import './books-page.js';
 
-const STORE = 'dev-workbench-v1';
 const main = document.querySelector('#main');
 const dialog = document.querySelector('#dialog');
 const toasts = document.querySelector('#toasts');
 const fallback = document.querySelector('#directory-fallback');
 const views = {boards: boardPage, releases: releasePage, completed: completedPage, json: jsonPage, books: () => '<workbench-books></workbench-books>'};
 const ui = {view: 'boards', date: dateKey(), period: 'week', allDates: false, completedFilter: '', completedScope: null, json: createJsonState()};
-let state = load();
+let state;
 let onSubmit = null;
 let onInput = null;
 let worker = null;
 let drag = null;
 let suppressClick = 0;
+let saveSequence = 0;
+const databaseStatus = document.querySelector('#database-status');
+const databaseMessage = databaseStatus.querySelector('span');
+const retryDatabase = databaseStatus.querySelector('button');
 
-function load() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE));
-    if (saved) return saved;
-  } catch { /* A fresh session can still run if storage is unavailable. */ }
-  return createSeed();
+function warnUnsaved(event) {
+  event.preventDefault();
+  event.returnValue = true;
 }
-function save() {
+function databaseNotice(message, retry = null, unsaved = false) {
+  databaseStatus.hidden = false;
+  databaseMessage.textContent = message;
+  retryDatabase.hidden = !retry;
+  retryDatabase.onclick = retry;
+  if (unsaved) window.addEventListener('beforeunload', warnUnsaved);
+  else window.removeEventListener('beforeunload', warnUnsaved);
+}
+
+if (usesMySql) databaseNotice('正在读取本机 MySQL…');
+try {
+  state = await loadState() || createSeed();
+} catch (error) {
+  databaseNotice('无法读取本机 MySQL。请检查本机服务，然后重试。', () => location.reload());
+  throw error;
+}
+if (usesMySql) databaseNotice('数据存储在本机 MySQL');
+
+async function persist(value, reportUnsaved = true) {
+  const sequence = ++saveSequence;
+  if (usesMySql) databaseNotice('正在写入本机 MySQL…', null, reportUnsaved);
   try {
-    localStorage.setItem(STORE, JSON.stringify(state));
+    await storeState(value);
+    if (usesMySql && sequence === saveSequence) databaseNotice('已保存到本机 MySQL');
+  } catch (error) {
+    if (usesMySql && sequence === saveSequence) {
+      const repairable = !error.status || error.status === 503;
+      const message = repairable ? '本机 MySQL 写入失败。请检查本机服务，然后重试保存。' : error.message;
+      databaseNotice(message, repairable && reportUnsaved ? () => void save() : null, reportUnsaved);
+    }
+    throw error;
+  }
+}
+
+async function save(message = '') {
+  try {
+    await persist(state);
+    if (message) toast(message);
   } catch {
-    toast('浏览器无法保存记录，刷新页面后可能丢失本次修改。');
+    if (!usesMySql) toast('浏览器无法保存记录，刷新页面后可能丢失本次修改。');
   }
 }
 function toast(message, taskId = '') {
@@ -70,10 +106,9 @@ function navigate(view, scope = null) {
   window.scrollTo(0, 0);
 }
 function commit(message = '') {
-  save();
+  void save(message);
   dialog.close();
   render();
-  if (message) toast(message);
   void checkReminders();
 }
 function sizeCanvas() {
@@ -421,39 +456,71 @@ function clearDemo() {
 }
 
 function backupDialog() {
-  formDialog('备份与导入', `<p>下载当前浏览器的待办和分支记录，或选择旧工作台导出的 JSON 备份。导入时会保留当前已有记录。</p>
-    <div>${action('下载备份', 'download-backup', 'folder')}</div>
-    ${field('导入备份文件', '<input type="file" name="backup" accept=".json,application/json">')}`, async values => {
+  const description = usesMySql ? 'SQL 备份包含已保存到 MySQL 的记录，并会同时存到本机备份目录。JSON 备份可用于迁移工作台记录。' : '下载当前浏览器的待办和分支记录，或选择旧工作台导出的 JSON 备份。导入时会保留当前已有记录。';
+  const sqlDownload = usesMySql ? action('下载 SQL 备份', 'download-sql-backup', 'folder', {cls: 'primary'}) : '';
+  formDialog('备份与导入', `<p>${description}</p>
+    <div class="toolbar-group">${sqlDownload}${action('下载 JSON 备份', 'download-backup', 'folder')}</div>
+    ${field('导入 JSON 备份', '<input type="file" name="backup" accept=".json,application/json">')}`, async values => {
     const file = values.get('backup');
     if (!file?.size) return formError('请选择工作台导出的 JSON 备份。');
     if (file.size > 15_000_000) return formError('备份过大，单次最多导入 15 MB。');
     const form = dialog.querySelector('form');
+    const submitButton = form.querySelector('[type="submit"]');
+    if (submitButton.disabled) return;
+    submitButton.disabled = true;
     try {
-      const imported = readBackup(await file.text());
+      const imported = readBackup((await file.text()).replace(/^\uFEFF/, ''));
       if (!dialog.open || form !== dialog.querySelector('form')) return;
-      const next = localStorage.getItem(STORE) ? mergeBackup(state, imported) : imported;
-      localStorage.setItem(STORE, JSON.stringify(next));
+      const next = hasSavedState() ? mergeBackup(state, imported) : imported;
+      await persist(next, false);
       state = next;
-      dialog.close();
+      if (form === dialog.querySelector('form')) dialog.close();
       render();
       toast(`导入完成，读取 ${imported.boards.length} 个面板、${imported.tasks.length} 项任务、${imported.releases.length} 个项目版本。`);
       void checkReminders();
     } catch (error) {
       if (dialog.open && form === dialog.querySelector('form')) formError(error.name === 'QuotaExceededError' ? '浏览器空间不足，导入未保存。' : error.message);
+    } finally {
+      submitButton.disabled = false;
     }
-  }, {label: '导入备份'});
+  }, {label: '导入 JSON 备份'});
 }
 
-function downloadBackup() {
-  const blob = new Blob([writeBackup(state)], {type: 'application/json'});
+function downloadFile(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `workbench-backup-${dateKey()}.json`;
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+function downloadBackup() {
+  downloadFile(new Blob([writeBackup(state)], {type: 'application/json'}), `workbench-backup-${dateKey()}.json`);
+}
+
+async function downloadSqlBackup(button) {
+  const form = button.form;
+  const label = button.lastChild.textContent;
+  button.disabled = true;
+  button.lastChild.textContent = '正在生成 SQL 备份…';
+  form.querySelector('.form-error').hidden = true;
+  try {
+    await waitForWrites();
+    const response = await fetch('./api/backup', {method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(45_000)});
+    if (!response.ok) throw new Error('SQL backup failed');
+    const filename = response.headers.get('Content-Disposition')?.match(/filename="([\w.-]+\.sql)"/)?.[1];
+    downloadFile(await response.blob(), filename || `workbench-backup-${dateKey()}.sql`);
+    toast('SQL 备份已保存到本机备份目录');
+  } catch {
+    if (dialog.open && form === dialog.querySelector('form')) formError('生成 SQL 备份失败。请确认本机 MySQL 正在运行，再重试。');
+    else toast('生成 SQL 备份失败，请重试');
+  } finally {
+    button.disabled = false;
+    button.lastChild.textContent = label;
+  }
 }
 
 const actions = {
@@ -474,6 +541,7 @@ const actions = {
   search: searchDialog,
   backup: backupDialog,
   'download-backup': downloadBackup,
+  'download-sql-backup': (_key, button) => void downloadSqlBackup(button),
   'clear-demo': clearDemo,
   'new-board': () => editBoard(),
   'board-menu': key => {
@@ -640,7 +708,7 @@ function finishDrag(event) {
 
 window.addEventListener('resize', sizeCanvas);
 window.addEventListener('storage', event => {
-  if (event.key === STORE && event.newValue && !dialog.open && !drag) {
+  if (!usesMySql && event.key === stateKey && event.newValue && !dialog.open && !drag) {
     state = JSON.parse(event.newValue);
     render();
   }
