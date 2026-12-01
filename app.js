@@ -3,7 +3,7 @@ import {action, boardPage, completedPage, completedRows, e, formatDone, formatDu
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
 import {mergeBackup, readBackup, writeBackup} from './backup.js';
-import {hasSavedState, loadState, stateKey, storeState, usesMySql, waitForWrites} from './state-store.js';
+import {canPairMySql, checkMySqlConnection, forgetMySql, hasSavedState, isLocalMySql, issuePairingCode, loadState, localWorkbench, pairMySql, rememberMySql, requestSqlBackup, stateKey, storeState, usesMySql} from './state-store.js';
 import './books-page.js';
 
 const main = document.querySelector('#main');
@@ -19,41 +19,55 @@ let worker = null;
 let drag = null;
 let suppressClick = 0;
 let saveSequence = 0;
-const databaseStatus = document.querySelector('#database-status');
-const databaseMessage = databaseStatus.querySelector('span');
-const retryDatabase = databaseStatus.querySelector('button');
+let hasUnsavedMySql = false;
+let checkingConnection = false;
+const storageMode = document.querySelector('#storage-mode');
+const databaseMessage = document.querySelector('#database-message');
+const retryDatabase = document.querySelector('#retry-database');
 
 function warnUnsaved(event) {
   event.preventDefault();
   event.returnValue = true;
 }
 function databaseNotice(message, retry = null, unsaved = false) {
-  databaseStatus.hidden = false;
   databaseMessage.textContent = message;
   retryDatabase.hidden = !retry;
   retryDatabase.onclick = retry;
+  hasUnsavedMySql = unsaved;
   if (unsaved) window.addEventListener('beforeunload', warnUnsaved);
   else window.removeEventListener('beforeunload', warnUnsaved);
 }
 
-if (usesMySql) databaseNotice('正在读取本机 MySQL…');
-try {
-  state = await loadState() || createSeed();
-} catch (error) {
-  databaseNotice('无法读取本机 MySQL。请检查本机服务，然后重试。', () => location.reload());
-  throw error;
+function showStorageMode(connection = '未连接') {
+  storageMode.textContent = usesMySql ? `本机 MySQL · ${connection}` : '浏览器存储';
 }
-if (usesMySql) databaseNotice('数据存储在本机 MySQL');
+
+async function refreshConnection() {
+  if (!usesMySql || !state || checkingConnection || document.hidden) return;
+  checkingConnection = true;
+  try {
+    await checkMySqlConnection();
+    showStorageMode('已连接');
+  } catch {
+    showStorageMode();
+  } finally {
+    checkingConnection = false;
+  }
+}
 
 async function persist(value, reportUnsaved = true) {
   const sequence = ++saveSequence;
   if (usesMySql) databaseNotice('正在写入本机 MySQL…', null, reportUnsaved);
   try {
     await storeState(value);
-    if (usesMySql && sequence === saveSequence) databaseNotice('已保存到本机 MySQL');
+    if (usesMySql && sequence === saveSequence) {
+      showStorageMode('已连接');
+      databaseNotice('已保存到本机 MySQL');
+    }
   } catch (error) {
     if (usesMySql && sequence === saveSequence) {
       const repairable = !error.status || error.status === 503;
+      if (repairable || error.status === 401) showStorageMode();
       const message = repairable ? '本机 MySQL 写入失败。请检查本机服务，然后重试保存。' : error.message;
       databaseNotice(message, repairable && reportUnsaved ? () => void save() : null, reportUnsaved);
     }
@@ -421,7 +435,7 @@ async function systemNotify(task) {
 }
 let checking = false;
 async function checkReminders() {
-  if (checking) return;
+  if (checking || !state) return;
   checking = true;
   try {
     const upcomingTasks = state.tasks.filter(task => !task.sample && upcoming(task) && !state.notified[reminderKey(task)]);
@@ -441,7 +455,7 @@ async function checkReminders() {
   }
 }
 function openTaskFromNotification(taskId) {
-  const task = findTask(taskId);
+  const task = state && findTask(taskId);
   if (task) taskDetail(task);
 }
 function clearDemo() {
@@ -453,6 +467,73 @@ function clearDemo() {
     state.showDemo = false;
     commit('已清除示例数据');
   }, '清除示例');
+}
+
+function storageSettings() {
+  if (isLocalMySql) {
+    return openDialog('数据存储', `<p>待办和项目记录保存在本机 MySQL。要从 GitHub Pages 使用同一份数据，请生成配对码。配对码 5 分钟内有效，只能使用一次。</p>
+      ${action('生成配对码', 'issue-mysql-code', '', {cls: 'primary', attrs: 'data-focus'})}
+      <div id="mysql-pairing-code" hidden>${field('一次性配对码', '<input type="text" readonly>')}</div>
+      <p class="form-error" role="alert" hidden></p>`);
+  }
+  if (!canPairMySql) return openDialog('数据存储', '<p>待办和项目记录保存在当前浏览器。</p>');
+
+  const description = usesMySql ? '待办和项目记录使用本机 MySQL。可以重新配对，或切回此浏览器中原有的记录。' : '当前使用浏览器存储。连接后会显示本机 MySQL 中已有的记录。';
+  const disconnect = usesMySql ? action('切回浏览器存储', 'forget-mysql', '', {cls: 'left'}) : '';
+  formDialog('数据存储', `<p>${description}</p>
+    <p>在 <a href="${localWorkbench}" target="_blank" rel="noopener">本机工作台</a> 点存储状态，生成配对码后粘贴到这里。</p>
+    ${field('本机配对码', '<input name="code" required autocomplete="off" spellcheck="false" maxlength="12">')}`,
+  async values => {
+    const form = dialog.querySelector('form');
+    const button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const pairedToken = await pairMySql(String(values.get('code')).trim());
+      if (!dialog.open || form !== dialog.querySelector('form')) return;
+      rememberMySql(pairedToken);
+      location.reload();
+    } catch (error) {
+      const message = error.status ? error.message : '无法连接本机工作台。请启动本机服务，并在浏览器提示时允许访问本机应用。';
+      if (dialog.open && form === dialog.querySelector('form')) formError(message);
+    } finally {
+      button.disabled = false;
+    }
+  }, {label: usesMySql ? '重新配对' : '连接本机 MySQL', extra: disconnect});
+}
+
+async function revealPairingCode(button) {
+  const container = dialog.querySelector('#mysql-pairing-code');
+  button.disabled = true;
+  dialog.querySelector('.form-error').hidden = true;
+  try {
+    const code = await issuePairingCode();
+    if (!container.isConnected) return;
+    const input = container.querySelector('input');
+    input.value = code;
+    container.hidden = false;
+    input.focus();
+    input.select();
+  } catch {
+    if (container.isConnected) formError('暂时无法生成配对码，请检查本机服务后重试。');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function switchToBrowser() {
+  const reload = () => {
+    try {
+      forgetMySql();
+      window.removeEventListener('beforeunload', warnUnsaved);
+      location.reload();
+    } catch {
+      toast('浏览器无法更改存储设置');
+    }
+  };
+  if (!hasUnsavedMySql) return reload();
+  openDialog('切回浏览器存储', `<p>本机 MySQL 还有未保存的修改。可以先下载当前 JSON 保留这次修改。</p>
+    <form class="dialog-actions">${action('下载当前 JSON', 'download-backup', 'folder', {cls: 'left'})}${action('取消', 'close-dialog', '')}${submit('切回浏览器存储')}</form>`, {submit: reload});
 }
 
 function backupDialog() {
@@ -508,9 +589,7 @@ async function downloadSqlBackup(button) {
   button.lastChild.textContent = '正在生成 SQL 备份…';
   form.querySelector('.form-error').hidden = true;
   try {
-    await waitForWrites();
-    const response = await fetch('./api/backup', {method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(45_000)});
-    if (!response.ok) throw new Error('SQL backup failed');
+    const response = await requestSqlBackup();
     const filename = response.headers.get('Content-Disposition')?.match(/filename="([\w.-]+\.sql)"/)?.[1];
     downloadFile(await response.blob(), filename || `workbench-backup-${dateKey()}.sql`);
     toast('SQL 备份已保存到本机备份目录');
@@ -539,6 +618,9 @@ const actions = {
   reminders: () => remindersDialog(),
   'enable-notifications': key => void enableNotifications(key === 'scoped'),
   search: searchDialog,
+  'storage-settings': storageSettings,
+  'issue-mysql-code': (_key, button) => void revealPairingCode(button),
+  'forget-mysql': switchToBrowser,
   backup: backupDialog,
   'download-backup': downloadBackup,
   'download-sql-backup': (_key, button) => void downloadSqlBackup(button),
@@ -648,7 +730,7 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     formatJsonInput(ui.json);
   }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+  if (state && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     searchDialog();
   }
@@ -721,11 +803,33 @@ function openHashTask() {
   if (location.hash.startsWith('#task=')) openTaskFromNotification(location.hash.slice(6));
 }
 window.addEventListener('hashchange', openHashTask);
-window.addEventListener('focus', () => void checkReminders());
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkReminders(); });
-render();
-openHashTask();
-void checkReminders();
-setInterval(() => {
+function refreshVisibleState() {
+  if (document.hidden) return;
+  void refreshConnection();
   if (!drag) void checkReminders();
+}
+
+async function loadWorkbench() {
+  if (usesMySql) {
+    showStorageMode('正在连接');
+    databaseNotice('');
+  }
+  try { state = await loadState() || createSeed(); }
+  catch (error) {
+    showStorageMode();
+    const message = error.status === 401 ? error.message : '无法读取本机 MySQL。请检查本机服务和浏览器权限。';
+    databaseNotice(message, loadWorkbench);
+    return;
+  }
+  if (usesMySql) showStorageMode('已连接');
+  render();
+  openHashTask();
+  void checkReminders();
+}
+
+window.addEventListener('focus', refreshVisibleState);
+document.addEventListener('visibilitychange', refreshVisibleState);
+void loadWorkbench();
+setInterval(() => {
+  refreshVisibleState();
 }, 15_000);

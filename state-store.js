@@ -1,26 +1,71 @@
 export const stateKey = 'dev-workbench-v1';
-export const usesMySql = document.body.dataset.storage === 'mysql';
+export const localWorkbench = 'http://127.0.0.1:8765/';
+export const isLocalMySql = document.body.dataset.storage === 'mysql';
+export const canPairMySql = location.origin === 'https://lloll7.github.io';
+const tokenKey = 'dev-workbench.mysql-pairing';
+let token;
+if (canPairMySql) {
+  try { token = localStorage.getItem(tokenKey); } catch { /* Browsers can block persistent storage. */ }
+}
+export const usesMySql = isLocalMySql || Boolean(token);
 
 let revision = null;
 let pending = Promise.resolve();
 let conflict = null;
 let hasLocalChanges = false;
 
-async function request(options) {
-  const response = await fetch('./api/state', {...options, cache: 'no-store', signal: AbortSignal.timeout(8000)});
-  const result = await response.json();
+async function mysqlRequest(path, {timeout = 8000, ...options} = {}) {
+  const url = new URL(`./api/${path}`, isLocalMySql ? location.href : localWorkbench);
+  const headers = new Headers(options.headers);
+  if (token && path !== 'pair') headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(url, {...options, headers, cache: 'no-store', signal: AbortSignal.timeout(timeout)});
   if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
     const error = new Error(result.error || '无法访问本机数据库服务。');
     error.status = response.status;
-    if (response.status === 409) conflict = error;
     throw error;
   }
-  return result;
+  return response;
+}
+
+async function requestState(options) {
+  try { return await (await mysqlRequest('state', options)).json(); }
+  catch (error) {
+    if (error.status === 409) conflict = error;
+    throw error;
+  }
+}
+
+export async function issuePairingCode() {
+  return (await (await mysqlRequest('pairing-code', {method: 'POST'})).json()).code;
+}
+
+export async function pairMySql(code) {
+  const response = await mysqlRequest('pair', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code}),
+    timeout: 60_000,
+  });
+  return (await response.json()).token;
+}
+
+export function rememberMySql(pairedToken) {
+  localStorage.setItem(tokenKey, pairedToken);
+  token = pairedToken;
+}
+
+export function forgetMySql() {
+  localStorage.removeItem(tokenKey);
+}
+
+export async function checkMySqlConnection() {
+  await mysqlRequest('health');
 }
 
 export async function loadState() {
   if (usesMySql) {
-    const current = await request();
+    const current = await requestState();
     revision = current.revision;
     return current.state;
   }
@@ -32,8 +77,9 @@ export function hasSavedState() {
   return usesMySql ? revision !== null || hasLocalChanges : Boolean(localStorage.getItem(stateKey));
 }
 
-export function waitForWrites() {
-  return pending;
+export async function requestSqlBackup() {
+  await pending;
+  return mysqlRequest('backup', {method: 'POST', timeout: 45_000});
 }
 
 export function storeState(state) {
@@ -51,9 +97,9 @@ export function storeState(state) {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({revision, nextRevision, state: JSON.parse(snapshot)}),
     };
-    const result = await request(options).catch(error => {
+    const result = await requestState(options).catch(error => {
       if (!(error instanceof TypeError) && error.name !== 'TimeoutError') throw error;
-      return request(options);
+      return requestState(options);
     });
     revision = result.revision;
   });

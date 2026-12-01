@@ -45,7 +45,7 @@ export const mobileNav = (view, state) => `<nav class="mobile-nav" aria-label="�
 export function sidebar(view, state) {
   return `<div class="brand"><span class="brand-icon">${icon('logo')}</span><div><strong class="brand-name">开发工作台</strong><span class="brand-subtitle">Workbench</span></div></div>
     <div class="nav-label">工作区</div><nav class="nav" aria-label="工作区">${nav(view, state)}</nav>
-    <div class="sidebar-bottom">${state.showDemo ? `<div class="demo-card">当前包含示例记录<button type="button" data-action="clear-demo">清除示例数据</button></div>` : ''}<div class="workspace-note"><div class="avatar">${icon('person')}</div><div><strong>个人工作区</strong><small>记录保存在当前浏览器</small></div></div></div>`;
+    <div class="sidebar-bottom">${state.showDemo ? `<div class="demo-card">当前包含示例记录<button type="button" data-action="clear-demo">清除示例数据</button></div>` : ''}<div class="workspace-note"><div class="avatar">${icon('person')}</div><strong>个人工作区</strong></div></div>`;
 }
 export function topbar(view, state) {
   return `<div class="breadcrumb"><span>工作区</span>${icon('right')}<strong>${viewLabels[view]}</strong></div>

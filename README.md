@@ -3,7 +3,7 @@
 
 ## 本机 MySQL 版
 
-打开 <http://127.0.0.1:8765/> 使用本机版。待办、已完成任务、版本和分支由本机服务保存到 MySQL。书库保存在打开工作台的浏览器配置中。GitHub Pages 版继续使用各自的浏览器存储。
+打开 <http://127.0.0.1:8765/> 使用本机版。待办、已完成任务、版本和分支由本机服务保存到 MySQL。书库保存在打开工作台的浏览器配置中。
 
 Windows 上用 PowerShell 7.4 或更新版本从仓库启动本机版。初次运行需要 Node.js 22 或更新版本，并用 `npm ci` 安装依赖。
 
@@ -14,6 +14,16 @@ Windows 上用 PowerShell 7.4 或更新版本从仓库启动本机版。初次�
 启动脚本默认使用仓库旁的 `development-platform-data`。其中 `mysql` 下存放 MySQL 8.4.13 的 ZIP 解压目录、`server.ini`、`client.ini` 和 `workbench.env`。`server.ini` 指定本机地址端口 `127.0.0.1:3307` 和数据目录。`client.ini` 的 `[client]` 节提供同地址的账户信息。`workbench.env` 提供 `WORKBENCH_MYSQL_PASSWORD` 及可选的 `WORKBENCH_MYSQL_USER`、`WORKBENCH_MYSQL_PORT`、`WORKBENCH_MYSQL_DATABASE`。默认账户和数据库分别是 `workbench` 和 `development_platform`。本机服务首次启动时会创建 `workbench_state` 表。
 
 从已有工作台迁移时，在本机版顶部选择「备份与导入」，上传从原工作台导出的 JSON。
+
+### 在 GitHub Pages 中连接本机 MySQL
+
+[GitHub Pages](https://lloll7.github.io/development-platform/) 默认使用当前浏览器存储。页面顶部的存储状态显示当前模式，点它可切换。
+
+1. 在同一台电脑启动本机版，在顶部点「本机 MySQL」，然后点「生成配对码」。配对码 5 分钟内有效，可以使用一次。
+2. 在 GitHub Pages 顶部点「浏览器存储」，粘贴配对码，再点「连接本机 MySQL」。浏览器提示时允许访问本机应用或本机网络。
+3. 页面显示「本机 MySQL · 已连接」后，即可使用本机数据库中的记录。浏览器里的原有记录可通过「切回浏览器存储」访问。也可用 JSON 导出和导入迁移记录。
+
+本机服务停止时，页面显示「本机 MySQL · 未连接」。连接恢复后可点「重试」加载或保存。每个浏览器配置单独配对，授权 90 天内有效。
 
 ### 导出和恢复 SQL
 
