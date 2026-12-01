@@ -1,5 +1,5 @@
 import {bounds, createSeed, dateKey, dueTime, id, normalizeRefs, parseRefText, periods, priorities, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js';
-import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, icon, iconButton, mobileNav, releasePage, sidebar, topbar, visibleBoards} from './views.js';
+import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, icon, iconButton, mobileNav, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=3';
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
 import {mergeBackup, readBackup, writeBackup} from './backup.js';
@@ -225,8 +225,9 @@ function taskDetail(task) {
   ])}<div class="dialog-actions">${action('删除任务', 'delete-task', 'trash', {key: task.id, cls: 'left plain-danger'})}${action('编辑', 'edit-task', 'edit', {key: task.id})}${action(task.doneAt ? '恢复待办' : '标记完成', task.doneAt ? 'restore-task' : 'complete', task.doneAt ? 'refresh' : 'check', {key: task.id, cls: 'primary'})}</div>`);
 }
 function removeTask(task) {
+  if (!task) return;
   confirmDialog('删除任务', `将删除「${task.title}」。`, () => {
-    state.tasks = state.tasks.filter(item => item !== task);
+    state.tasks = state.tasks.filter(item => item.id !== task.id);
     const board = findBoard(task.boardId);
     if (board) board.order = board.order.filter(taskId => taskId !== task.id);
     delete state.notified[reminderKey(task)];
@@ -246,14 +247,23 @@ function moveTask(task, index) {
   board.order = order;
   commit();
 }
-function taskOrderMenu(task) {
-  const tasks = taskOrder(findBoard(task.boardId), state.tasks);
-  const index = tasks.findIndex(item => item === task);
-  openMenu('调整任务顺序', [
-    action('上移一位', 'move-task-up', 'up', {key: task.id, attrs: !index ? 'disabled' : ''}),
-    action('下移一位', 'move-task-down', 'down', {key: task.id, attrs: index === tasks.length - 1 ? 'disabled' : ''}),
+function taskMenu(task) {
+  if (!task) return;
+  const board = findBoard(task.boardId);
+  const buttons = [];
+  if (board?.sort === 'manual') {
+    const tasks = taskOrder(board, state.tasks);
+    const index = tasks.findIndex(item => item.id === task.id);
+    buttons.push(
+      action('上移一位', 'move-task-up', 'up', {key: task.id, attrs: index <= 0 ? 'disabled' : ''}),
+      action('下移一位', 'move-task-down', 'down', {key: task.id, attrs: index >= tasks.length - 1 ? 'disabled' : ''}),
+    );
+  }
+  buttons.push(
     action('编辑任务', 'edit-task', 'edit', {key: task.id}),
-  ]);
+    action('删除任务', 'delete-task', 'trash', {key: task.id, cls: 'plain-danger'}),
+  );
+  openMenu('任务操作', buttons);
 }
 function boardPosition(board) {
   const card = main.querySelector(`[data-board="${board.id}"]`);
@@ -634,7 +644,7 @@ const actions = {
     if (task) taskDetail(task);
   },
   'delete-task': key => removeTask(findTask(key)),
-  'task-order': key => taskOrderMenu(findTask(key)),
+  'task-order': key => taskMenu(findTask(key)),
   'move-task-up': key => stepTask(key, -1),
   'move-task-down': key => stepTask(key, 1),
   complete: key => complete(findTask(key), true),

@@ -83,7 +83,7 @@ function taskRow(task, manual) {
   const title = e(task.title);
   return `<article class="task ${task.priority}" data-task="${task.id}"><button class="task-check" type="button" data-action="complete" data-id="${task.id}" aria-label="完成任务：${title}" title="标记完成">${icon('check')}</button>
     <div><button type="button" class="task-title" data-action="task-detail" data-id="${task.id}">${title}</button><div class="task-meta"><span class="pill ${task.priority}">${priorities[task.priority].label}</span><span class="due-date ${overdue ? 'overdue' : ''}">${icon('clock')}${overdue ? '已逾期 · ' : ''}${e(due)}</span></div></div>
-    <div class="task-actions">${manual ? iconButton('拖动任务或调整顺序', 'task-order', 'grip', {key: task.id, cls: 'subtle task-drag', attrs: 'data-task-drag'}) : iconButton('编辑任务', 'edit-task', 'more', {key: task.id, cls: 'subtle compact'})}</div></article>`;
+    <div class="task-actions">${manual ? iconButton('拖动任务或打开操作菜单', 'task-order', 'grip', {key: task.id, cls: 'subtle task-drag', attrs: 'data-task-drag'}) : iconButton('任务操作', 'task-order', 'more', {key: task.id, cls: 'subtle compact'})}</div></article>`;
 }
 function boardCard(board, state, position) {
   const list = taskOrder(board, state.tasks);
