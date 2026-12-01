@@ -135,6 +135,9 @@ const server = createServer(async (request, response) => {
     if (request.headers.host !== authority) return json(response, 403, {error: '请通过本机工作台地址访问。'});
     const pathname = new URL(request.url, origin).pathname;
     const caller = request.headers.origin;
+    const fetchSite = request.headers['sec-fetch-site'];
+    const sameOrigin = fetchSite !== 'cross-site' && (caller === origin ||
+      (fetchSite === 'same-origin' && (!caller || caller === 'null')));
     if (caller === pagesOrigin && remoteApi.has(pathname)) {
       response.setHeader('Access-Control-Allow-Origin', pagesOrigin);
       response.setHeader('Vary', 'Origin');
@@ -151,12 +154,12 @@ const server = createServer(async (request, response) => {
         return json(response, 401, {error: '本机 MySQL 配对已失效。请重新输入配对码。'});
       }
       response.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
-    } else if (pathname.startsWith('/api/') && ((caller && caller !== origin) || request.headers['sec-fetch-site'] === 'cross-site')) {
+    } else if (pathname.startsWith('/api/') && !sameOrigin && (caller || fetchSite === 'cross-site')) {
       return json(response, 403, {error: '只接受本机工作台和已配对网页的请求。'});
     }
     if (pathname === '/api/pairing-code') {
       if (request.method !== 'POST') return json(response, 405, {error: '请求方法无效。'});
-      if (caller !== origin) return json(response, 403, {error: '请在本机工作台生成配对码。'});
+      if (!sameOrigin) return json(response, 403, {error: '请在本机工作台生成配对码。'});
       return json(response, 200, {code: access.issueCode()});
     }
     if (pathname === '/api/health') {

@@ -514,8 +514,10 @@ async function revealPairingCode(button) {
     container.hidden = false;
     input.focus();
     input.select();
-  } catch {
-    if (container.isConnected) formError('暂时无法生成配对码，请检查本机服务后重试。');
+  } catch (error) {
+    if (dialog.open && container.isConnected) {
+      formError(error.status ? error.message : '浏览器无法访问本机配对接口。请刷新本机工作台后重试。');
+    }
   } finally {
     button.disabled = false;
   }
