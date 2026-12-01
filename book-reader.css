@@ -1,0 +1,102 @@
+workbench-books { display: block; min-width: 0; }
+.workspace:has(.shelf-page) { background: #faf8f2; }
+.workspace:has(.shelf-page) .topbar { background: #faf8f2; border-color: #ddd9cf; }
+.shelf-page { --book-ink: #292b28; --book-muted: #5c5d56; --book-line: #ddd9cf; --book-surface: #fffdf8; color: var(--book-ink); }
+.shelf-page :focus-visible { outline-color: #4c6054; }
+.shelf-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 24px; }
+.shelf-heading h1 { font-size: clamp(1.65rem, 2.5vw, 2rem); line-height: 1.25; font-weight: 680; }
+.shelf-page .button { background: var(--book-surface); color: var(--book-ink); border-color: var(--book-line); }
+.shelf-page .button:hover { color: var(--book-ink); background: #eeebe2; border-color: #bcb8ae; }
+.shelf-page .button.shelf-primary { padding-inline: 14px; min-height: 40px; color: #fffdf8; background: #383b37; border-color: #383b37; }
+.shelf-page .button.shelf-primary:hover { color: #fffdf8; background: #242724; border-color: #242724; }
+.shelf-page .button.danger { background: #b42340; color: #fff; border-color: #b42340; }
+.shelf-page .button.danger:hover { background: #961b34; color: #fff; }
+.shelf-resume { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 16px; border: 1px solid var(--book-line); border-radius: 8px; background: var(--book-surface); }
+.shelf-resume div { min-width: 0; }
+.shelf-resume span { display: block; margin-bottom: 4px; color: var(--book-muted); font-size: .82rem; }
+.shelf-resume h2 { font-size: 1.02rem; line-height: 1.35; overflow-wrap: anywhere; }
+.shelf-collection-heading { margin: 28px 0 12px; display: flex; align-items: baseline; gap: 10px; }
+.shelf-collection-heading h2 { font-size: 1.24rem; }
+.shelf-collection-heading span { color: var(--book-muted); font-size: .86rem; }
+.shelf-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.shelf-search { display: flex; align-items: center; gap: 8px; width: min(300px, 100%); position: relative; }
+.shelf-search .icon { position: absolute; left: 10px; color: var(--book-muted); width: 16px; height: 16px; }
+.shelf-search input { padding-left: 32px; }
+.shelf-search input, .shelf-select select { border-color: var(--book-line); background-color: var(--book-surface); color: var(--book-ink); }
+.shelf-select, .reader-select { display: flex; align-items: center; gap: 7px; font-size: .875rem; color: var(--book-muted); white-space: nowrap; }
+.shelf-select select, .reader-select select { width: auto; min-height: 36px; font-size: .86rem; }
+.shelf-message { color: var(--book-muted); font-size: .88rem; line-height: 1.55; margin: 8px 0; overflow-wrap: anywhere; }
+.shelf-message:empty { display: none; }
+.shelf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr)); align-items: start; gap: 19px 17px; padding-top: 15px; }
+.shelf-card { min-width: 0; }
+.shelf-open { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; color: var(--book-ink); display: grid; gap: 4px; }
+.shelf-open:hover .shelf-card-title { text-decoration: underline; }
+.shelf-cover { display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; aspect-ratio: 2 / 2.6; width: 100%; padding: 13px; border: 1px solid var(--book-line); border-radius: 6px; color: var(--book-ink); background: #f1eee5; }
+.shelf-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.shelf-cover-label { font: 600 .75rem/1.3 ui-monospace, Consolas, monospace; color: var(--book-muted); letter-spacing: .025em; }
+.shelf-cover-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; font-size: clamp(.93rem, 1.6vw, 1.12rem); font-weight: 650; line-height: 1.4; }
+.shelf-card-title, .shelf-card-author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+.shelf-card-title { margin-top: 5px; font-size: .95rem; font-weight: 720; }
+.shelf-card-author, .shelf-card-extra { color: var(--book-muted); font-size: .8rem; }
+.shelf-card-extra { min-height: 29px; display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+.shelf-card-extra .icon-button { margin-right: -4px; }
+.shelf-empty { grid-column: 1 / -1; padding: 22px 16px; display: grid; gap: 6px; border: 1px dashed var(--book-line); border-radius: 8px; color: var(--book-muted); }
+.shelf-empty strong { color: var(--book-ink); }
+.shelf-empty p { font-size: .88rem; }
+.shelf-dialog .shelf-edit-form { margin-top: 15px; }
+.shelf-dialog .shelf-kfx-help { border-top: 1px solid var(--line); padding-top: 14px; margin: 17px 0 10px; }
+.shelf-convert-form input[type='file'] { max-width: 100%; }
+
+.shell:has(.reading-pane) { display: block; }
+.shell:has(.reading-pane) .sidebar, .workspace:has(.reading-pane) .topbar, main:has(.reading-pane) .mobile-nav { display: none; }
+main:has(.reading-pane) { padding: 0; margin: 0; max-width: none; }
+.reading-pane { --reader-paper: #faf8f2; --reader-ink: #292b28; --reader-muted: #5c5d56; --reader-border: #ddd9cf; --reader-button: #fffdf8; --reader-hover: #eeebe2; --reader-accent: #4c6054; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; width: 100%; height: 100dvh; color: var(--reader-ink); background: var(--reader-paper); }
+.reading-pane[data-theme='light'] { --reader-paper: #fff; --reader-ink: #27292c; --reader-muted: #585c62; --reader-border: #e0e2e5; --reader-button: #fff; --reader-hover: #f3f4f5; --reader-accent: #4c6054; }
+.reading-pane[data-theme='dark'] { color-scheme: dark; --reader-paper: #202321; --reader-ink: #e4e6e3; --reader-muted: #b7beb8; --reader-border: #424943; --reader-button: #262a27; --reader-hover: #2d322e; --reader-accent: #b8cabb; }
+.reader-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px clamp(14px, 3vw, 35px); min-height: 59px; border-bottom: 1px solid var(--reader-border); background: var(--reader-paper); }
+.reader-heading { flex: 1; min-width: 0; }
+.reader-heading h1 { font-size: clamp(.98rem, 1.5vw, 1.13rem); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-heading p { color: var(--reader-muted); font-size: .81rem; margin-top: 4px; }
+.reader-preferences, .reader-paging { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.reader-select, .reader-jump { color: var(--reader-muted); }
+.reading-pane .button, .reading-pane select, .reader-jump input { color: var(--reader-ink); border-color: var(--reader-border); background-color: var(--reader-button); }
+.reading-pane .button:hover { color: var(--reader-ink); border-color: var(--reader-muted); background-color: var(--reader-hover); }
+.reading-pane :focus-visible { outline-color: var(--reader-accent); }
+.reader-body { min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.reader-stage { min-height: 0; min-width: 0; width: 100%; max-height: 100%; background: var(--reader-paper); }
+.reader-loading { padding: 44px 20px; text-align: center; color: var(--reader-muted); }
+.reader-book-frame { border: 0; width: 100%; height: 100%; display: block; }
+.reader-scroll, .reader-pdf-scroll { height: 100%; overflow: auto; }
+.reader-text { font: 400 1.125rem/1.72 system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif; width: min(100%, 51rem); padding: 32px clamp(20px, 5vw, 36px) 68px; margin: 0 auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reader-pdf-text { white-space: normal; }
+.reader-pdf-text p + p { margin-top: .85em; }
+.reading-pane[data-pdf-mode='text'] .pdf-layout-only,
+.reading-pane[data-pdf-mode='layout'] .pdf-text-only,
+.reading-pane[data-pdf-mode='native'] .pdf-control { display: none; }
+.reader-pdf-scroll canvas { display: block; margin: 14px auto; max-height: none; background: white; outline: 1px solid var(--reader-border); }
+.reader-outline { position: relative; z-index: 2; }
+.reader-outline summary { cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 7px 9px; font-size: .875rem; white-space: nowrap; border: 1px solid var(--reader-border); border-radius: 6px; background: var(--reader-button); color: var(--reader-ink); }
+.reader-outline summary:hover { background: var(--reader-hover); }
+.reader-outline summary .icon { width: 16px; height: 16px; }
+.reader-toc-list { position: absolute; top: calc(100% + 5px); right: 0; z-index: 1; max-height: min(50dvh, 400px); width: min(300px, 78vw); overflow: auto; border: 1px solid var(--reader-border); border-radius: 6px; background: var(--reader-button); color: var(--reader-ink); }
+.reader-toc-list button { display: block; width: 100%; border: 0; text-align: left; padding: 8px 10px 8px calc(10px + 9px * var(--depth)); color: inherit; background: transparent; font-size: .84rem; overflow-wrap: anywhere; }
+.reader-toc-list button:hover { background: var(--reader-hover); color: var(--reader-ink); }
+.reader-footer { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 9px clamp(12px, 3vw, 35px); border-top: 1px solid var(--reader-border); background: var(--reader-paper); }
+.reader-footer .button { min-height: 36px; }
+.reader-tracker { display: flex; align-items: center; gap: 7px; color: var(--reader-muted); width: min(260px, 28vw); font-size: .83rem; }
+.reader-tracker progress { max-width: 100%; height: 7px; min-width: 24px; width: 100%; accent-color: var(--reader-accent); }
+.reader-jump { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: .83rem; }
+.reader-jump input { width: 65px; min-height: 35px; }
+.reader-message { padding: 8px 14px; color: var(--reader-muted); font-size: .86rem; text-align: center; background: var(--reader-paper); }
+@media (max-width: 740px) {
+  .reader-header { flex-wrap: wrap; gap: 7px; }
+  .reader-preferences { flex-basis: 100%; }
+  .reader-footer { flex-wrap: wrap; gap: 7px; }
+  .reader-tracker { width: 25vw; }
+  .reader-text { padding: 32px 20px 52px; }
+  .shelf-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr)); }
+}
+@media (max-width: 440px) {
+  .shelf-heading { align-items: start; flex-wrap: wrap; }
+  .reader-tracker { flex: 1 0 100%; order: 3; }
+}
