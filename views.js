@@ -1,4 +1,4 @@
-import {bounds, dateKey, dueTime, periods, periodLabel, priorities, shortDay, statuses, taskOrder, upcoming} from './model.js';
+import {bounds, dateKey, dueTime, groupProjects, periods, periodLabel, priorities, shortDay, statuses, taskOrder, upcoming} from './model.js?v=4';
 
 const paths = {
   logo: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 4 2.5 2.5L22 15',
@@ -117,12 +117,19 @@ export function boardPage(state, ui) {
     ${boards.length ? cards : empty('board', '这个时段还没有面板', '新建面板，或切换日期查看其他计划。', action('新建面板', 'new-board', 'plus'))}</section>`;
 }
 
-export function releasePage(state) {
-  const releases = [...state.releases].sort((a, b) => a.project.localeCompare(b.project, 'zh-CN') || b.version.localeCompare(a.version, 'en', {numeric: true}));
-  const cards = releases.map(release => `<article class="release-card"><header class="release-header"><div class="board-emblem">${icon('git')}</div><div class="release-copy"><h2>${e(release.project)} <span class="version-pill">${e(release.version)}</span><span class="count-badge">${release.branches.length} 个分支</span></h2>${release.notes ? `<p>${e(release.notes)}</p>` : ''}</div>
+function releaseCard(release) {
+  return `<article class="release-card"><header class="release-header"><div class="release-copy"><h3><span class="version-pill">${e(release.version)}</span><span class="count-badge">${release.branches.length} 个分支</span></h3>${release.notes ? `<p>${e(release.notes)}</p>` : ''}</div>
     <div class="release-actions">${action('添加分支', 'new-branch', 'plus', {key: release.id})}${iconButton('版本卡片设置', 'release-menu', 'more', {key: release.id, cls: 'subtle'})}</div></header>
-    ${release.branches.length ? `<div class="table-scroll"><table><thead><tr><th>分支名</th><th>关联需求或改动</th><th>状态</th><th>操作</th></tr></thead><tbody>${release.branches.map(branch => `<tr><td><button type="button" class="table-link mono" data-action="branch-detail" data-id="${branch.id}">${e(branch.name)}</button></td><td>${e(branch.summary || '—')}</td><td><span class="pill ${branch.status}">${statuses[branch.status]}</span></td><td>${iconButton('编辑分支', 'edit-branch', 'edit', {key: branch.id, cls: 'subtle compact'})}${iconButton('删除分支', 'delete-branch', 'trash', {key: branch.id, cls: 'subtle compact'})}</td></tr>`).join('')}</tbody></table></div>` : '<p class="board-empty">此版本暂无分支记录</p>'}</article>`).join('');
-  return `${heading('项目版本', '按项目和版本归档 Git 分支，记录每个分支对应的需求或改动。', action('导入本地 Git', 'import', 'folder') + action('新建版本', 'new-release', 'plus', {cls: 'primary'}))}<div class="release-list">${cards || empty('git', '还没有版本卡片', '创建项目版本，或从本地仓库导入分支和 Tag。', action('新建版本', 'new-release', 'plus'))}</div>`;
+    ${release.branches.length ? `<div class="table-scroll"><table><thead><tr><th>分支名</th><th>关联需求或改动</th><th>状态</th><th>操作</th></tr></thead><tbody>${release.branches.map(branch => `<tr><td><button type="button" class="table-link mono" data-action="branch-detail" data-id="${branch.id}">${e(branch.name)}</button></td><td>${e(branch.summary || '—')}</td><td><span class="pill ${branch.status}">${statuses[branch.status]}</span></td><td>${iconButton('编辑分支', 'edit-branch', 'edit', {key: branch.id, cls: 'subtle compact'})}${iconButton('删除分支', 'delete-branch', 'trash', {key: branch.id, cls: 'subtle compact'})}</td></tr>`).join('')}</tbody></table></div>` : '<p class="board-empty">此版本暂无分支记录</p>'}</article>`;
+}
+
+export function releasePage(state) {
+  const projects = groupProjects(state.releases);
+  const cards = projects.map(project => `<section class="project-card" aria-label="${e(project.name)}">
+    <header class="project-header"><div class="board-emblem">${icon('git')}</div><div class="project-title"><h2>${e(project.name)}</h2><span class="count-badge">${project.releases.length} 个版本</span></div>
+    ${action('添加版本', 'new-release', 'plus', {key: project.name})}</header>
+    <div class="project-versions">${project.releases.map(releaseCard).join('')}</div></section>`).join('');
+  return `${heading('项目版本', '在项目下管理版本，在版本下跟踪分支。', action('导入本地 Git', 'import', 'folder') + action('新建项目', 'new-release', 'plus', {cls: 'primary'}))}<div class="release-list">${cards || empty('git', '还没有项目版本', '新建项目并添加首个版本，或从本地 Git 导入。')}</div>`;
 }
 
 export function completedRows(state, filter, scope) {

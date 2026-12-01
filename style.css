@@ -162,10 +162,16 @@ main { max-width: 1560px; margin: 0 auto; padding: 30px clamp(18px, 3.2vw, 45px)
 .empty strong { color: var(--ink); font-size: 1rem; }
 .empty p { font-size: .875rem; line-height: 1.6; }
 .empty .button { margin-top: 6px; }
-.release-list { display: grid; gap: 15px; }
+.release-list, .project-versions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.project-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fafbfe; }
+.project-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.project-title { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; align-items: center; gap: 7px; }
+.project-title h2 { font-size: 1.075rem; overflow-wrap: anywhere; }
+.project-header > .button { margin-left: auto; }
+.release-card { min-width: 0; overflow: hidden; box-shadow: none; }
 .release-header { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
 .release-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.release-copy h2 { font-size: 1.1rem; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.release-copy h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .release-copy p { color: var(--secondary); margin-top: 5px; font-size: .875rem; white-space: pre-wrap; }
 .release-actions { display: flex; align-items: center; gap: 5px; }
 .version-pill { background: #eeedff; color: var(--purple-dark); border-radius: 5px; font: 600 .84rem ui-monospace, Consolas, monospace; padding: 4px 6px; }
@@ -278,8 +284,9 @@ textarea.json-edit-area { display: block; width: 100%; height: 100%; min-height:
   .task-list { min-height: 82px; }
   .search-trigger { min-width: auto; padding: 6px 9px; }
   .search-trigger kbd, .search-trigger span { display: none; }
+  .project-card { padding: 10px; }
   .release-header { flex-wrap: wrap; }
-  .release-actions { margin-left: 46px; }
+  .release-actions { margin-left: auto; }
   .field-grid { grid-template-columns: 1fr; }
 }
 .database-status { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 1rem 0; color: #334155; }

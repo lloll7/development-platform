@@ -1,5 +1,5 @@
-import {bounds, createSeed, dateKey, dueTime, id, normalizeRefs, parseRefText, periods, priorities, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js';
-import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, icon, iconButton, mobileNav, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=3';
+import {bounds, createSeed, dateKey, dueTime, groupProjects, id, normalizeRefs, parseRefText, periods, priorities, projectKey, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js?v=4';
+import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, icon, iconButton, mobileNav, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=4';
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
 import {mergeBackup, readBackup, writeBackup} from './backup.js';
@@ -275,14 +275,22 @@ function boardPosition(board) {
 }
 
 function sameRelease(project, version, except) {
-  return state.releases.find(item => item !== except && item.project.toLowerCase() === project.toLowerCase() && item.version.toLowerCase() === version.toLowerCase());
+  const key = projectKey(project);
+  return state.releases.find(item => item !== except && projectKey(item.project) === key && item.version.toLowerCase() === version.toLowerCase());
 }
-function editRelease(release) {
-  formDialog(release ? '编辑项目版本' : '新建项目版本',
-    `<div class="field-grid">${field('项目名称', input('project', release?.project, 'required maxlength="100" placeholder="例如：demo-gateway"'))}${field('版本', input('version', release?.version, 'required maxlength="80" placeholder="例如：v2.12.0"'))}</div>` +
+function projectField(value) {
+  const options = groupProjects(state.releases).map(project => `<option value="${e(project.name)}"></option>`).join('');
+  return field('项目名称', input('project', value, 'required maxlength="100" list="release-projects" placeholder="输入或选择项目"')) +
+    `<datalist id="release-projects">${options}</datalist>`;
+}
+function editRelease(release, existingProject = '') {
+  const title = release ? '编辑项目版本' : existingProject ? `添加版本 · ${existingProject}` : '新建项目';
+  const versionField = field(release || existingProject ? '版本' : '首个版本', input('version', release?.version, 'required maxlength="80" placeholder="例如：v2.12.0"'));
+  const fields = existingProject ? versionField : `<div class="field-grid">${projectField(release?.project)}${versionField}</div>`;
+  formDialog(title, fields +
     field('版本备注', textarea('notes', release?.notes, 'maxlength="5000" placeholder="记录发布范围或注意事项"')),
     values => {
-      const project = values.get('project').trim();
+      const project = existingProject || values.get('project').trim();
       const version = values.get('version').trim();
       if (!project || !version) return formError('请输入项目名称和版本。');
       if (sameRelease(project, version, release)) return formError('该项目版本已存在。');
@@ -354,7 +362,7 @@ function importReview(refs) {
   const tags = refs.tags.map(tag => `<option value="${e(tag)}"></option>`).join('');
   const branchList = refs.branches.map(name => `<label><input type="checkbox" name="branch" value="${e(name)}" ${versionMatches(name, version) ? 'checked' : ''}><span class="mono">${e(name)}</span></label>`).join('');
   formDialog('确认导入版本', `<p>已读取 ${refs.branches.length} 个本地分支、${refs.tags.length} 个 Tag。一个版本可包含多个分支，请勾选要归入该版本的分支。</p>
-    <div class="field-grid">${field('项目名称', input('project', refs.project, 'required maxlength="100" placeholder="例如：demo-gateway"'))}${field('版本 Tag 或计划版本', input('version', version, 'required list="import-tags" placeholder="例如：v2.12.0"'))}</div>
+    <div class="field-grid">${projectField(refs.project)}${field('版本 Tag 或计划版本', input('version', version, 'required list="import-tags" placeholder="例如：v2.12.0"'))}</div>
     <datalist id="import-tags">${tags}</datalist>${refs.tags.length ? `<label class="field"><span>已读取的 Tag</span>${select('tag', {'': '选择 Tag', ...Object.fromEntries(refs.tags.map(tag => [tag, tag]))}, version)}</label>` : ''}
     ${refs.branches.length ? `<div class="toolbar-group">${action('全选分支', 'check-import', '', {key: 'all'})}${action('清空选择', 'check-import', '', {key: 'none'})}</div>` : ''}
     <div class="import-list" aria-label="选择分支">${branchList || '<p class="help">此仓库只有 Tag，可以直接创建版本卡片。</p>'}</div>`, {
@@ -649,7 +657,7 @@ const actions = {
   'move-task-down': key => stepTask(key, 1),
   complete: key => complete(findTask(key), true),
   'restore-task': key => complete(findTask(key), false),
-  'new-release': () => editRelease(),
+  'new-release': key => editRelease(null, key),
   'release-menu': key => {
     const release = findRelease(key);
     openMenu(`${release.project} ${release.version}`, [

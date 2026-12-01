@@ -5,6 +5,21 @@ export const priorities = {
 export const periods = {day: '日', week: '周', month: '月'};
 export const statuses = {doing: '开发中', review: '待合并', merged: '已合并'};
 
+export const projectKey = name => name.trim().toLowerCase();
+export function groupProjects(releases) {
+  const projects = new Map();
+  for (const release of releases) {
+    const key = projectKey(release.project);
+    if (!projects.has(key)) projects.set(key, {name: release.project.trim(), releases: []});
+    projects.get(key).releases.push(release);
+  }
+  const groups = [...projects.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  for (const group of groups) {
+    group.releases.sort((a, b) => b.version.localeCompare(a.version, 'en', {numeric: true}));
+  }
+  return groups;
+}
+
 export const id = () => globalThis.crypto.randomUUID();
 export const pad = value => String(value).padStart(2, '0');
 export function dateKey(date = new Date()) {
