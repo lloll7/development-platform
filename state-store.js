@@ -3,23 +3,30 @@ export const localWorkbench = 'http://127.0.0.1:8765/';
 export const isLocalMySql = document.body.dataset.storage === 'mysql';
 export const canPairMySql = location.origin === 'https://lloll7.github.io';
 const tokenKey = 'dev-workbench.mysql-pairing';
+const modeKey = 'dev-workbench.storage-mode';
 let token;
+let browserMode = false;
 if (canPairMySql) {
-  try { token = localStorage.getItem(tokenKey); } catch { /* Browsers can block persistent storage. */ }
+  try {
+    token = localStorage.getItem(tokenKey);
+    browserMode = localStorage.getItem(modeKey) === 'browser';
+  } catch { /* Browsers can block persistent storage. */ }
 }
-export const usesMySql = isLocalMySql || Boolean(token);
+export const usesMySql = isLocalMySql || (Boolean(token) && !browserMode);
 
 let revision = null;
 let pending = Promise.resolve();
 let conflict = null;
 let hasLocalChanges = false;
 
-async function mysqlRequest(path, {timeout = 8000, ...options} = {}) {
+async function mysqlRequest(path, {timeout = 8000, signal, ...options} = {}) {
   const apiPath = isLocalMySql ? './api/' : './api/pages/';
   const url = new URL(apiPath + path, isLocalMySql ? location.href : localWorkbench);
   const headers = new Headers(options.headers);
-  if (token && path !== 'pair') headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(url, {...options, headers, cache: 'no-store', signal: AbortSignal.timeout(timeout)});
+  if (token && path !== 'pair' && path !== 'connect') headers.set('Authorization', `Bearer ${token}`);
+  const timeoutSignal = AbortSignal.timeout(timeout);
+  const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+  const response = await fetch(url, {...options, headers, cache: 'no-store', signal: requestSignal});
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
     const error = new Error(result.error || '无法访问本机数据库服务。');
@@ -51,17 +58,39 @@ export async function pairMySql(code) {
   return (await response.json()).token;
 }
 
+export async function connectMySql(signal) {
+  if (token) {
+    try {
+      await checkMySqlConnection({signal});
+      return token;
+    } catch (error) {
+      if (error.status !== 401) throw error;
+    }
+  }
+  const response = await mysqlRequest('connect', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: '{}',
+    signal,
+    timeout: 120_000,
+  });
+  return (await response.json()).token;
+}
+
 export function rememberMySql(pairedToken) {
   localStorage.setItem(tokenKey, pairedToken);
+  localStorage.removeItem(modeKey);
   token = pairedToken;
 }
 
-export function forgetMySql() {
-  localStorage.removeItem(tokenKey);
+export function selectBrowserStorage() {
+  localStorage.setItem(modeKey, 'browser');
 }
 
-export async function checkMySqlConnection() {
-  await mysqlRequest('health');
+export {selectBrowserStorage as forgetMySql};
+
+export async function checkMySqlConnection(options) {
+  await mysqlRequest('health', options);
 }
 
 export async function loadState() {

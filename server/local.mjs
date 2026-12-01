@@ -16,10 +16,12 @@ const maxBody = 16_000_000;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const runFile = promisify(execFile);
 const database = process.env.WORKBENCH_MYSQL_DATABASE || 'development_platform';
+const powershell = process.env.WORKBENCH_POWERSHELL || 'pwsh';
 const backupScript = fileURLToPath(new URL('../local-workbench.ps1', import.meta.url));
+const approvalScript = fileURLToPath(new URL('./approve-pages.ps1', import.meta.url));
 const dataDirectory = process.env.WORKBENCH_DATA_DIRECTORY || fileURLToPath(new URL('../../development-platform-data', import.meta.url));
 const pagesApiPrefix = '/api/pages/';
-const remoteApi = new Set(['/api/pair', '/api/state', '/api/health', '/api/backup']);
+const remoteApi = new Set(['/api/connect', '/api/pair', '/api/state', '/api/health', '/api/backup']);
 const staticFiles = new Set([
   'index.html', 'app.js', 'state-store.js', 'backup.js', 'model.js', 'views.js', 'git.js', 'style.css',
   'sw.js', 'icon.svg', 'json-format.js', 'json-page.js', 'book-formats.js', 'book-reader.css',
@@ -47,6 +49,7 @@ await db.query(`CREATE TABLE IF NOT EXISTS workbench_state (
   state JSON NOT NULL
 ) ENGINE=InnoDB`);
 const access = await pagesAccess(join(dataDirectory, 'mysql'));
+let approvalPending = false;
 
 function json(response, status, value) {
   response.writeHead(status, {'Content-Type': 'application/json; charset=utf-8'});
@@ -56,7 +59,7 @@ function json(response, status, value) {
 async function exportBackup(response) {
   const args = ['-NoProfile', '-NonInteractive', '-File', backupScript, '-Action', 'Backup', '-Database', database];
   if (process.env.WORKBENCH_DATA_DIRECTORY) args.push('-DataDirectory', process.env.WORKBENCH_DATA_DIRECTORY);
-  const {stdout} = await runFile(process.env.WORKBENCH_POWERSHELL || 'pwsh', args, {windowsHide: true, timeout: 35_000});
+  const {stdout} = await runFile(powershell, args, {windowsHide: true, timeout: 35_000});
   const file = stdout.trim();
   const sql = await readFile(file);
   response.writeHead(200, {
@@ -65,6 +68,37 @@ async function exportBackup(response) {
     'Content-Length': sql.length,
   });
   response.end(sql);
+}
+
+async function approveConnection(request, response) {
+  if (request.method !== 'POST') return json(response, 405, {error: '请求方法无效。'});
+  if (request.headers['content-type']?.split(';')[0] !== 'application/json') {
+    return json(response, 415, {error: '连接请求必须使用 JSON。'});
+  }
+  if (process.platform !== 'win32') return json(response, 501, {error: '请在运行本机工作台的 Windows 桌面上授权。'});
+  if (approvalPending) return json(response, 409, {error: '已有连接请求等待确认。请先查看 Windows 授权弹窗。'});
+  request.resume();
+
+  approvalPending = true;
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  response.once('close', cancel);
+  try {
+    await db.query('SELECT 1');
+    const {stdout} = await runFile(powershell, ['-NoProfile', '-NonInteractive', '-File', approvalScript], {
+      windowsHide: true, signal: controller.signal, timeout: 90_000,
+    });
+    if (response.destroyed) return;
+    if (stdout.trim() !== 'approved') return json(response, 403, {error: '已取消本机 MySQL 授权。'});
+    return json(response, 200, {token: access.grant()});
+  } catch (error) {
+    if (response.destroyed) return;
+    if (error.killed) return json(response, 408, {error: '本机授权超时，请重新连接。'});
+    throw error;
+  } finally {
+    approvalPending = false;
+    response.off('close', cancel);
+  }
 }
 
 async function exchangePairing(request, response) {
@@ -146,7 +180,7 @@ const server = createServer(async (request, response) => {
     const legacyPagesApi = remoteApi.has(pathname) &&
       (caller === pagesOrigin || pathname === '/api/pair' || request.headers.authorization || authPreflight);
     if (pagesApi || legacyPagesApi) {
-      // Older pages use the original paths and may omit Origin. Pairing and data still require proof.
+      // Some browsers omit Origin. Hosted data requests still require a token.
       if (!remoteApi.has(pathname)) return json(response, 404, {error: '接口不存在。'});
       if (caller && caller !== pagesOrigin && caller !== origin && caller !== 'null') {
         return json(response, 403, {error: '网页来源未获授权。请通过指定的 GitHub Pages 地址连接。'});
@@ -161,6 +195,7 @@ const server = createServer(async (request, response) => {
         }
         return response.writeHead(204).end();
       }
+      if (pathname === '/api/connect') return await approveConnection(request, response);
       if (pathname === '/api/pair') return await exchangePairing(request, response);
       if (!access.permits(request.headers.authorization)) {
         return json(response, 401, {error: '本机 MySQL 配对已失效。请重新输入配对码。'});

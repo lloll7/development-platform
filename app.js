@@ -3,7 +3,7 @@ import {action, boardPage, completedPage, completedRows, e, formatDone, formatDu
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
 import {mergeBackup, readBackup, writeBackup} from './backup.js';
-import {canPairMySql, checkMySqlConnection, forgetMySql, hasSavedState, isLocalMySql, issuePairingCode, loadState, localWorkbench, pairMySql, rememberMySql, requestSqlBackup, stateKey, storeState, usesMySql} from './state-store.js';
+import {canPairMySql, checkMySqlConnection, connectMySql, hasSavedState, isLocalMySql, loadState, rememberMySql, requestSqlBackup, selectBrowserStorage, stateKey, storeState, usesMySql} from './state-store.js?v=2';
 import './books-page.js';
 
 const main = document.querySelector('#main');
@@ -471,62 +471,46 @@ function clearDemo() {
 
 function storageSettings() {
   if (isLocalMySql) {
-    return openDialog('数据存储', `<p>待办和项目记录保存在本机 MySQL。要从 GitHub Pages 使用同一份数据，请生成配对码。配对码 5 分钟内有效，只能使用一次。</p>
-      ${action('生成配对码', 'issue-mysql-code', '', {cls: 'primary', attrs: 'data-focus'})}
-      <div id="mysql-pairing-code" hidden>${field('一次性配对码', '<input type="text" readonly>')}</div>
-      <p class="form-error" role="alert" hidden></p>`);
+    return openDialog('数据存储', '<p>待办和项目记录保存在本机 MySQL。</p>');
   }
   if (!canPairMySql) return openDialog('数据存储', '<p>待办和项目记录保存在当前浏览器。</p>');
 
-  const description = usesMySql ? '待办和项目记录使用本机 MySQL。可以重新配对，或切回此浏览器中原有的记录。' : '当前使用浏览器存储。连接后会显示本机 MySQL 中已有的记录。';
+  const description = usesMySql ? '待办和项目记录使用本机 MySQL。切回浏览器存储后，会显示此浏览器中的记录。' : '连接后会显示本机 MySQL 中的记录。首次连接时，请在 Windows 弹窗中确认。';
   const disconnect = usesMySql ? action('切回浏览器存储', 'forget-mysql', '', {cls: 'left'}) : '';
-  formDialog('数据存储', `<p>${description}</p>
-    <p>在 <a href="${localWorkbench}" target="_blank" rel="noopener">本机工作台</a> 点存储状态，生成配对码后粘贴到这里。</p>
-    ${field('本机配对码', '<input name="code" required autocomplete="off" spellcheck="false" maxlength="12">')}`,
-  async values => {
+  formDialog('数据存储', `<p>${description}</p>`, async () => {
     const form = dialog.querySelector('form');
     const button = form.querySelector('button[type="submit"]');
     if (button.disabled) return;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const label = button.textContent;
+    dialog.addEventListener('close', cancel, {once: true});
     button.disabled = true;
+    button.textContent = '正在连接…';
     try {
-      const pairedToken = await pairMySql(String(values.get('code')).trim());
+      const pairedToken = await connectMySql(controller.signal);
       if (!dialog.open || form !== dialog.querySelector('form')) return;
       rememberMySql(pairedToken);
-      location.reload();
+      if (!usesMySql) return location.reload();
+      dialog.close();
+      if (!state) void loadWorkbench();
+      else if (hasUnsavedMySql) void save();
+      else showStorageMode('已连接');
     } catch (error) {
       const message = error.status ? error.message : '无法连接本机工作台。请启动本机服务，并在浏览器提示时允许访问本机应用。';
       if (dialog.open && form === dialog.querySelector('form')) formError(message);
     } finally {
+      dialog.removeEventListener('close', cancel);
       button.disabled = false;
+      button.textContent = label;
     }
-  }, {label: usesMySql ? '重新配对' : '连接本机 MySQL', extra: disconnect});
-}
-
-async function revealPairingCode(button) {
-  const container = dialog.querySelector('#mysql-pairing-code');
-  button.disabled = true;
-  dialog.querySelector('.form-error').hidden = true;
-  try {
-    const code = await issuePairingCode();
-    if (!container.isConnected) return;
-    const input = container.querySelector('input');
-    input.value = code;
-    container.hidden = false;
-    input.focus();
-    input.select();
-  } catch (error) {
-    if (dialog.open && container.isConnected) {
-      formError(error.status ? error.message : '浏览器无法访问本机配对接口。请刷新本机工作台后重试。');
-    }
-  } finally {
-    button.disabled = false;
-  }
+  }, {label: usesMySql ? '重新连接' : '连接本机 MySQL', extra: disconnect});
 }
 
 function switchToBrowser() {
   const reload = () => {
     try {
-      forgetMySql();
+      selectBrowserStorage();
       window.removeEventListener('beforeunload', warnUnsaved);
       location.reload();
     } catch {
@@ -621,7 +605,6 @@ const actions = {
   'enable-notifications': key => void enableNotifications(key === 'scoped'),
   search: searchDialog,
   'storage-settings': storageSettings,
-  'issue-mysql-code': (_key, button) => void revealPairingCode(button),
   'forget-mysql': switchToBrowser,
   backup: backupDialog,
   'download-backup': downloadBackup,

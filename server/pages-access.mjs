@@ -28,7 +28,13 @@ export async function pagesAccess(directory) {
   const sign = payload => createHmac('sha256', key).update(payload).digest('base64url');
   let pairing;
 
+  function grant() {
+    const payload = `${Date.now() + tokenLifetime}.${randomBytes(16).toString('base64url')}`;
+    return `${payload}.${sign(payload)}`;
+  }
+
   return {
+    grant,
     issueCode() {
       pairing = {code: randomBytes(9).toString('base64url'), expires: Date.now() + codeLifetime};
       return pairing.code;
@@ -36,8 +42,7 @@ export async function pagesAccess(directory) {
     exchange(code) {
       if (!pairing || pairing.expires <= Date.now() || code !== pairing.code) return null;
       pairing = null;
-      const payload = `${Date.now() + tokenLifetime}.${randomBytes(16).toString('base64url')}`;
-      return `${payload}.${sign(payload)}`;
+      return grant();
     },
     permits(authorization) {
       const match = tokenPattern.exec(authorization || '');
