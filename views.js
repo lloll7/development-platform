@@ -31,7 +31,7 @@ export const e = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':
 export const action = (label, name, glyph, {key = '', cls = '', attrs = ''} = {}) => `<button type="button" class="button ${cls}" data-action="${name}" data-id="${e(key)}" ${attrs}>${glyph ? icon(glyph) : ''}${label}</button>`;
 export const iconButton = (label, name, glyph, {key = '', cls = '', attrs = ''} = {}) => `<button type="button" class="icon-button ${cls}" data-action="${name}" data-id="${e(key)}" title="${e(label)}" aria-label="${e(label)}" ${attrs}>${icon(glyph)}</button>`;
 export const empty = (glyph, title, message, button = '') => `<div class="empty">${icon(glyph)}<strong>${title}</strong><p>${message}</p>${button}</div>`;
-export const viewLabels = {boards: '待办面板', releases: '项目版本', completed: '已完成的任务', notes: '笔记', json: 'JSON 格式化', books: '书库'};
+export const viewLabels = {boards: '待办面板', releases: '项目版本', completed: '已完成的任务', notes: '笔记/备忘录', json: 'JSON 格式化', books: '书库'};
 
 function nav(view, state, includeNotes) {
   const count = state.tasks.filter(task => task.doneAt).length;
@@ -155,7 +155,7 @@ export function notesPage(state, ui) {
   const {type, queries} = ui.notes;
   const tabs = Object.entries(noteTypes).map(([key, label]) => `<button type="button" id="note-tab-${key}" role="tab" aria-selected="${key === type}" aria-controls="notes-panel" tabindex="${key === type ? 0 : -1}" class="${key === type ? 'active' : ''}" data-action="notes-category" data-id="${key}">${label}</button>`).join('');
   const buttons = action('导入 .md', 'import-note', 'folder') + action('新建笔记', 'new-note', 'plus', {cls: 'primary'});
-  return `${heading('笔记', '用 Markdown 记录学习心得和日常备忘。', buttons)}
+  return `${heading(viewLabels.notes, '用 Markdown 记录学习心得和日常备忘。', buttons)}
     <input type="file" id="note-markdown-file" accept=".md,.markdown,text/markdown" hidden>
     <div class="notes-controls"><div class="segmented" role="tablist" aria-label="笔记类别">${tabs}</div>
     <input type="search" id="notes-query" aria-label="搜索当前类别的笔记" placeholder="搜索标题或正文" value="${e(queries[type])}"></div>
