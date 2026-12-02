@@ -24,8 +24,7 @@ const pagesApiPrefix = '/api/pages/';
 const remoteApi = new Set(['/api/connect', '/api/pair', '/api/state', '/api/health', '/api/backup']);
 const staticFiles = new Set([
   'index.html', 'app.js', 'state-store.js', 'backup.js', 'model.js', 'views.js', 'git.js', 'style.css',
-  'sw.js', 'icon.svg', 'json-format.js', 'json-page.js', 'book-formats.js', 'book-reader.css',
-  'book-reader.js', 'book-store.js', 'books-page.js', 'pdf-text.js',
+  'sw.js', 'icon.svg', 'json-format.js', 'json-page.js', 'book-reader.css', 'books-page.js',
   'note-markdown.js', 'vendor/markdown-it.min.js',
 ]);
 const contentTypes = {

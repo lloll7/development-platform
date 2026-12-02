@@ -31,12 +31,12 @@ export const e = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':
 export const action = (label, name, glyph, {key = '', cls = '', attrs = ''} = {}) => `<button type="button" class="button ${cls}" data-action="${name}" data-id="${e(key)}" ${attrs}>${glyph ? icon(glyph) : ''}${label}</button>`;
 export const iconButton = (label, name, glyph, {key = '', cls = '', attrs = ''} = {}) => `<button type="button" class="icon-button ${cls}" data-action="${name}" data-id="${e(key)}" title="${e(label)}" aria-label="${e(label)}" ${attrs}>${icon(glyph)}</button>`;
 export const empty = (glyph, title, message, button = '') => `<div class="empty">${icon(glyph)}<strong>${title}</strong><p>${message}</p>${button}</div>`;
-export const viewLabels = {boards: '待办面板', releases: '项目版本', completed: '已完成的任务', notes: '笔记/备忘录', json: 'JSON 格式化', books: '书库'};
+export const viewLabels = {boards: '待办面板', releases: '项目版本', completed: '已完成的任务', notes: '笔记/备忘录', json: 'JSON 格式化'};
 
 function nav(view, state, includeNotes) {
   const count = state.tasks.filter(task => task.doneAt).length;
   return Object.entries(viewLabels).filter(([name]) => includeNotes || name !== 'notes').map(([name, label]) => {
-    const glyph = {boards: 'board', releases: 'git', completed: 'done', notes: 'edit', json: 'braces', books: 'book'}[name];
+    const glyph = {boards: 'board', releases: 'git', completed: 'done', notes: 'edit', json: 'braces'}[name];
     const selected = name === view;
     return `<button type="button" data-action="nav" data-id="${name}" class="nav-button ${selected ? 'active' : ''}" ${selected ? 'aria-current="page"' : ''}>${icon(glyph)}${label}${name === 'completed' && count ? `<span class="nav-count">${count}</span>` : ''}</button>`;
   }).join('');
