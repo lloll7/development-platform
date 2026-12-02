@@ -1,8 +1,9 @@
 import {bounds, createSeed, dateKey, dueTime, groupProjects, id, normalizeRefs, noteLimits, noteTypes, parseRefText, periods, priorities, projectKey, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js?v=5';
-import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, formatNoteDate, icon, iconButton, mobileNav, noteCards, notesPage, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=5';
+import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, formatNoteDate, icon, iconButton, mobileNav, noteCards, notesPage, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=6';
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
 import {mergeBackup, readBackup, writeBackup} from './backup.js?v=5';
+import {renderNoteMarkdown} from './note-markdown.js';
 import {canPairMySql, checkMySqlConnection, connectMySql, hasSavedState, isLocalMySql, loadState, rememberMySql, requestSqlBackup, selectBrowserStorage, stateKey, storeState, usesMySql} from './state-store.js?v=2';
 import './books-page.js';
 
@@ -11,7 +12,7 @@ const dialog = document.querySelector('#dialog');
 const toasts = document.querySelector('#toasts');
 const fallback = document.querySelector('#directory-fallback');
 const views = {boards: boardPage, releases: releasePage, completed: completedPage, notes: notesPage, json: jsonPage, books: () => '<workbench-books></workbench-books>'};
-const ui = {view: 'boards', date: dateKey(), period: 'week', allDates: false, completedFilter: '', completedScope: null, json: createJsonState(), notes: {query: '', type: ''}};
+const ui = {view: 'boards', date: dateKey(), period: 'week', allDates: false, completedFilter: '', completedScope: null, json: createJsonState(), notes: {queries: {study: '', memo: ''}, type: 'study'}};
 let state;
 let onSubmit = null;
 let onInput = null;
@@ -395,31 +396,73 @@ function selectMatchingBranches(version) {
   dialog.querySelectorAll('input[name=branch]').forEach(input => { input.checked = versionMatches(input.value, version); });
 }
 
-function editNote(note) {
+function editNote(note, draft = note) {
   formDialog(note ? '编辑笔记' : '新建笔记', `<div class="note-editor-fields">
-    ${field('标题', input('title', note?.title, `required maxlength="${noteLimits.title}"`))}
-    ${field('类别', select('type', noteTypes, note?.type || ui.notes.type || 'study'))}
-    ${field('正文', textarea('content', note?.content, `maxlength="${noteLimits.content}"`))}</div>`, values => {
+    ${field('标题', input('title', draft?.title, `required maxlength="${noteLimits.title}"`))}
+    ${field('类别', select('type', noteTypes, draft?.type || ui.notes.type))}
+    <div class="segmented note-editor-mode" role="group" aria-label="正文视图">${action('编辑', 'note-editor-mode', '', {key: 'write', cls: 'active', attrs: 'aria-pressed="true"'})}${action('预览', 'note-editor-mode', '', {key: 'preview', attrs: 'aria-pressed="false"'})}</div>
+    <div class="note-source">${field('Markdown 正文', textarea('content', '', `maxlength="${noteLimits.content}"`))}</div>
+    <div class="note-body markdown-body" id="note-draft-preview" aria-label="Markdown 预览" hidden></div></div>`, values => {
     const title = values.get('title').trim();
     if (!title) return formError('请输入笔记标题。');
     const type = values.get('type');
     const updatedAt = new Date().toISOString();
     const changes = {title, type, content: values.get('content'), updatedAt};
     if (note) Object.assign(note, changes);
-    else {
-      (state.notes ??= []).push({id: id(), createdAt: updatedAt, ...changes});
-      ui.notes.query = '';
+    else (state.notes ??= []).push({id: id(), createdAt: updatedAt, ...changes});
+    if (ui.view === 'notes') {
+      ui.notes.type = type;
+      ui.notes.queries[type] = '';
     }
-    if (ui.notes.type && ui.notes.type !== type) ui.notes.type = '';
     commit(note ? '已更新笔记' : '已保存笔记');
   });
+  dialog.querySelector('[name="content"]').value = draft?.content ?? '';
+}
+
+function setNoteEditorMode(mode) {
+  const source = dialog.querySelector('.note-source');
+  const preview = dialog.querySelector('#note-draft-preview');
+  const writing = mode === 'write';
+  if (!writing) preview.innerHTML = renderNoteMarkdown(source.querySelector('textarea').value) || '<p>还没有正文。</p>';
+  source.hidden = !writing;
+  preview.hidden = writing;
+  for (const button of dialog.querySelectorAll('[data-action="note-editor-mode"]')) {
+    const active = button.dataset.id === mode;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+}
+
+async function importNoteMarkdown(field) {
+  const file = field.files[0];
+  const type = ui.notes.type;
+  field.value = '';
+  if (!file) return;
+  if (!/\.(md|markdown)$/i.test(file.name)) return toast('请选择 .md 或 .markdown 文件。');
+  if (file.size > noteLimits.content * 4 + 3) return toast('Markdown 正文超出笔记长度上限。');
+  try {
+    const content = (await file.text()).replace(/^\uFEFF/, '');
+    if (!field.isConnected) return;
+    if (content.length > noteLimits.content) return toast('Markdown 正文超出笔记长度上限。');
+    const title = file.name.replace(/\.(md|markdown)$/i, '').trim().slice(0, noteLimits.title);
+    editNote(null, {title, content, type});
+  } catch {
+    toast('无法读取 Markdown 文件。');
+  }
+}
+
+function downloadNote(note) {
+  if (!note) return;
+  const filename = note.title.replace(/[<>:"/\\|?*\u0000-\u001f]+/g, '_').replace(/[. ]+$/g, '');
+  downloadFile(new Blob([note.content], {type: 'text/markdown;charset=utf-8'}), `笔记-${filename || '未命名'}.md`);
 }
 
 function noteDetail(note) {
   if (!note) return;
   openDialog(note.title, `<p class="note-meta">${noteTypes[note.type]} · 更新于 ${e(formatNoteDate(note.updatedAt))}</p>
-    <div class="note-body">${note.content ? e(note.content) : '这条笔记还没有正文。'}</div>
+    <div class="note-body markdown-body">${renderNoteMarkdown(note.content) || '<p>这条笔记还没有正文。</p>'}</div>
     <div class="dialog-actions">${action('删除笔记', 'delete-note', 'trash', {key: note.id, cls: 'left plain-danger'})}
+    ${action('下载 .md', 'download-note', 'folder', {key: note.id})}
     ${action('编辑笔记', 'edit-note', 'edit', {key: note.id, cls: 'primary'})}</div>`);
 }
 
@@ -433,6 +476,13 @@ function removeNote(note) {
 
 function updateNoteList() {
   document.querySelector('#note-list').innerHTML = noteCards(state.notes, ui.notes);
+}
+
+function switchNotesType(type) {
+  if (type === ui.notes.type) return;
+  ui.notes.type = type;
+  render();
+  document.querySelector(`#note-tab-${type}`).focus({preventScroll: true});
 }
 
 function searchDialog() {
@@ -664,7 +714,11 @@ const actions = {
   reminders: () => remindersDialog(),
   'enable-notifications': key => void enableNotifications(key === 'scoped'),
   search: searchDialog,
+  'notes-category': switchNotesType,
   'new-note': () => editNote(),
+  'import-note': () => document.querySelector('#note-markdown-file').click(),
+  'download-note': key => downloadNote(findNote(key)),
+  'note-editor-mode': setNoteEditorMode,
   'note-detail': key => noteDetail(findNote(key)),
   'edit-note': key => { const note = findNote(key); if (note) editNote(note); },
   'delete-note': key => removeNote(findNote(key)),
@@ -752,7 +806,7 @@ dialog.addEventListener('input', event => onInput?.(event));
 document.addEventListener('input', event => {
   if (event.target.id === 'json-input') onJsonInput(ui.json, event.target);
   if (event.target.id === 'notes-query') {
-    ui.notes.query = event.target.value;
+    ui.notes.queries[ui.notes.type] = event.target.value;
     updateNoteList();
   }
   if (event.target.id !== 'completed-filter') return;
@@ -760,10 +814,7 @@ document.addEventListener('input', event => {
   document.querySelector('#completed-rows').innerHTML = completedRows(state, ui.completedFilter, ui.completedScope);
 });
 document.addEventListener('change', event => {
-  if (event.target.id === 'notes-type') {
-    ui.notes.type = event.target.value;
-    updateNoteList();
-  }
+  if (event.target.id === 'note-markdown-file') void importNoteMarkdown(event.target);
   if (event.target.id === 'json-indent') {
     ui.json.indent = event.target.value;
     if (ui.json.output) formatJsonInput(ui.json);
@@ -783,6 +834,12 @@ fallback.addEventListener('change', async () => {
   fallback.value = '';
 });
 document.addEventListener('keydown', event => {
+  if (event.target.dataset?.action === 'notes-category' && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    const type = event.key === 'Home' ? 'study' : event.key === 'End' ? 'memo' : ui.notes.type === 'study' ? 'memo' : 'study';
+    switchNotesType(type);
+    return;
+  }
   if (event.target.id === 'json-input' && (event.ctrlKey || event.metaKey) && event.key === 'Enter') {
     event.preventDefault();
     formatJsonInput(ui.json);

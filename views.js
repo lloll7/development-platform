@@ -135,17 +135,16 @@ export function releasePage(state) {
 const noteDateFormat = new Intl.DateTimeFormat('zh-CN', {dateStyle: 'medium', timeStyle: 'short'});
 export const formatNoteDate = value => noteDateFormat.format(new Date(value));
 
-export function noteCards(notes = [], {query, type}) {
-  const term = query.trim().toLowerCase();
-  const visible = notes.filter(note => (!type || note.type === type) &&
-    [note.title, note.content].some(text => text.toLowerCase().includes(term)))
+export function noteCards(notes = [], {queries, type}) {
+  const category = notes.filter(note => note.type === type);
+  const term = queries[type].trim().toLowerCase();
+  const visible = category.filter(note => [note.title, note.content].some(text => text.toLowerCase().includes(term)))
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  if (!visible.length) return notes.length
-    ? empty('search', '没有符合条件的笔记', '试试其他关键词或类别。')
-    : empty('edit', '还没有笔记', '新建一条学习笔记或备忘录。');
+  if (!visible.length) return category.length
+    ? empty('search', '没有符合条件的笔记', '试试其他关键词。')
+    : empty('edit', `还没有${noteTypes[type]}`, '新建一条笔记，或导入 Markdown 文件。');
 
   return `<div class="note-grid">${visible.map(note => `<article class="note-card">
-    <span class="note-type">${noteTypes[note.type]}</span>
     <h2><button class="table-link" type="button" data-action="note-detail" data-id="${e(note.id)}">${e(note.title)}</button></h2>
     ${note.content ? `<p class="note-preview">${e(note.content.slice(0, 220))}${note.content.length > 220 ? '…' : ''}</p>` : ''}
     <time datetime="${e(note.updatedAt)}">${e(formatNoteDate(note.updatedAt))}</time>
@@ -153,10 +152,14 @@ export function noteCards(notes = [], {query, type}) {
 }
 
 export function notesPage(state, ui) {
-  return `${heading('笔记', '记录学习心得和日常备忘。', action('新建笔记', 'new-note', 'plus', {cls: 'primary'}))}
-    <div class="notes-controls"><input type="search" id="notes-query" aria-label="搜索笔记" placeholder="搜索标题或正文" value="${e(ui.notes.query)}">
-    <select id="notes-type" aria-label="笔记类别"><option value="">全部类别</option>${Object.entries(noteTypes).map(([key, label]) => `<option value="${key}" ${ui.notes.type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
-    <div id="note-list">${noteCards(state.notes, ui.notes)}</div>`;
+  const {type, queries} = ui.notes;
+  const tabs = Object.entries(noteTypes).map(([key, label]) => `<button type="button" id="note-tab-${key}" role="tab" aria-selected="${key === type}" aria-controls="notes-panel" tabindex="${key === type ? 0 : -1}" class="${key === type ? 'active' : ''}" data-action="notes-category" data-id="${key}">${label}</button>`).join('');
+  const buttons = action('导入 .md', 'import-note', 'folder') + action('新建笔记', 'new-note', 'plus', {cls: 'primary'});
+  return `${heading('笔记', '用 Markdown 记录学习心得和日常备忘。', buttons)}
+    <input type="file" id="note-markdown-file" accept=".md,.markdown,text/markdown" hidden>
+    <div class="notes-controls"><div class="segmented" role="tablist" aria-label="笔记类别">${tabs}</div>
+    <input type="search" id="notes-query" aria-label="搜索当前类别的笔记" placeholder="搜索标题或正文" value="${e(queries[type])}"></div>
+    <section id="notes-panel" role="tabpanel" aria-labelledby="note-tab-${type}"><div id="note-list">${noteCards(state.notes, ui.notes)}</div></section>`;
 }
 
 export function completedRows(state, filter, scope) {

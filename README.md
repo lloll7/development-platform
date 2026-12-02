@@ -1,7 +1,9 @@
 # development-platform
 自用的开发平台
 
-「笔记」用于记录学习笔记和备忘录，可按标题或正文搜索，也可按类别筛选。笔记跟随当前存储模式，并纳入工作台备份。
+「笔记」将学习笔记和备忘录分开展示，每个标签页可按标题或正文搜索。正文支持 Markdown 编辑和预览，也可以导入和下载 `.md` 文件。笔记跟随当前存储模式，并纳入工作台备份。
+
+Markdown 渲染使用随站点提供的 markdown-it 15.0.3，许可证位于 `vendor/markdown-it.LICENSE`。[markdown-it](https://github.com/markdown-it/markdown-it)
 
 ## 本机 MySQL 版
 
