@@ -167,7 +167,10 @@ export function completedRows(state, filter, scope) {
   const search = filter.trim().toLowerCase();
   const done = state.tasks.filter(task => task.doneAt && (!scope || scope.has(task.boardId)) && [task.title, task.notes, names.get(task.boardId)].some(value => value?.toLowerCase().includes(search))).sort((a, b) => b.doneAt.localeCompare(a.doneAt));
   if (!done.length) return empty('done', '没有符合条件的已完成任务', '完成待办后，可在这里查看任务记录。');
-  return `<div class="table-shell"><div class="table-scroll"><table><thead><tr><th>任务</th><th>面板</th><th>优先级</th><th>完成时间</th><th>操作</th></tr></thead><tbody>${done.map(task => `<tr><td><button class="table-link" type="button" data-action="task-detail" data-id="${task.id}">${e(task.title)}</button></td><td>${e(names.get(task.boardId) || '已删除的面板')}</td><td><span class="pill ${task.priority}">${priorities[task.priority].label}</span></td><td>${e(formatDone(task.doneAt))}</td><td>${iconButton('恢复待办', 'restore-task', 'refresh', {key: task.id, cls: 'subtle compact'})}</td></tr>`).join('')}</tbody></table></div></div>`;
+  return `<div class="table-shell"><div class="table-scroll"><table><thead><tr><th>任务</th><th>面板</th><th>优先级</th><th>完成时间</th><th>操作</th></tr></thead><tbody>${done.map(task => `<tr><td><button class="table-link" type="button" data-action="task-detail" data-id="${task.id}">${e(task.title)}</button></td><td>${e(names.get(task.boardId) || '已删除的面板')}</td><td><span class="pill ${task.priority}">${priorities[task.priority].label}</span></td><td>${e(formatDone(task.doneAt))}</td><td><div class="completed-task-actions">
+    ${iconButton('恢复待办', 'restore-task', 'refresh', {key: task.id, cls: 'subtle compact'})}
+    ${iconButton('编辑任务', 'edit-task', 'edit', {key: task.id, cls: 'subtle compact'})}
+    ${iconButton('删除任务', 'delete-task', 'trash', {key: task.id, cls: 'subtle compact plain-danger'})}</div></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 export function completedPage(state, ui) {
   return `${heading('已完成的任务', '查看任务详情、原面板和完成时间，也可以把任务恢复到待办。')}

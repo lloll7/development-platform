@@ -1,5 +1,5 @@
 import {bounds, createSeed, dateKey, dueTime, groupProjects, id, normalizeRefs, noteLimits, noteTypes, parseRefText, periods, priorities, projectKey, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js?v=5';
-import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, formatNoteDate, icon, iconButton, mobileNav, noteCards, notesPage, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=6';
+import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, formatNoteDate, icon, iconButton, mobileNav, noteCards, notesPage, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=7';
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
 import {mergeBackup, readBackup, writeBackup} from './backup.js?v=5';
@@ -459,11 +459,11 @@ function downloadNote(note) {
 
 function noteDetail(note) {
   if (!note) return;
-  openDialog(note.title, `<p class="note-meta">${noteTypes[note.type]} · 更新于 ${e(formatNoteDate(note.updatedAt))}</p>
-    <div class="note-body markdown-body">${renderNoteMarkdown(note.content) || '<p>这条笔记还没有正文。</p>'}</div>
+  openDialog(note.title, `<div class="note-reading"><p class="note-meta">${noteTypes[note.type]} · 更新于 ${e(formatNoteDate(note.updatedAt))}</p>
+    <div class="note-body markdown-body" role="region" aria-label="笔记正文" tabindex="0" data-focus>${renderNoteMarkdown(note.content) || '<p>这条笔记还没有正文。</p>'}</div>
     <div class="dialog-actions">${action('删除笔记', 'delete-note', 'trash', {key: note.id, cls: 'left plain-danger'})}
     ${action('下载 .md', 'download-note', 'folder', {key: note.id})}
-    ${action('编辑笔记', 'edit-note', 'edit', {key: note.id, cls: 'primary'})}</div>`);
+    ${action('编辑笔记', 'edit-note', 'edit', {key: note.id, cls: 'primary'})}</div></div>`);
 }
 
 function removeNote(note) {
