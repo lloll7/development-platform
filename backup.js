@@ -1,4 +1,4 @@
-import {dateKey, parseDay, periods, priorities, reminderKey, statuses} from './model.js';
+import {dateKey, noteLimits, noteTypes, parseDay, periods, priorities, reminderKey, statuses} from './model.js?v=5';
 
 const KIND = 'dev-workbench-backup';
 const ID = /^(?:sample-[a-z0-9-]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
@@ -7,6 +7,7 @@ const validText = (value, maximum, required = false) => typeof value === 'string
 const validDay = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && dateKey(parseDay(value)) === value;
 const validDue = value => value === '' || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) && Number.isFinite(Date.parse(value)));
 const point = value => value && [value.x, value.y].every(coord => Number.isInteger(coord) && coord >= 0 && coord <= 10000);
+const validTimestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
 
 function unique(items, validate) {
   const seen = new Set();
@@ -27,19 +28,21 @@ export function readBackup(text) {
   if (parsed?.format && (parsed.format !== KIND || parsed.version !== 1)) throw new Error('当前版本无法读取这种备份格式。');
   const data = parsed?.format === KIND ? parsed.data : parsed;
   if (!data || typeof data !== 'object') throw new Error('备份中没有工作台数据。');
-  const {boards, tasks, releases} = data;
+  const {boards, tasks, releases, notes = []} = data;
   if (!unique(boards, board => validText(board.name, 80, true) && own(periods, board.period) && validDay(board.date) && ['indigo', 'teal', 'amber'].includes(board.color) && ['auto', 'manual'].includes(board.sort) && Array.isArray(board.order))) throw new Error('备份中包含无效的待办面板。');
   const boardIds = new Set(boards.map(board => board.id));
   if (!unique(tasks, task => boardIds.has(task.boardId) && validText(task.title, 140, true) && validDue(task.due) && own(priorities, task.priority) && validText(task.notes, 5000) && (task.doneAt === null || (typeof task.doneAt === 'string' && Number.isFinite(Date.parse(task.doneAt)))))) throw new Error('备份中包含无效的任务。');
   if (!unique(releases, release => validText(release.project, 100, true) && validText(release.version, 250, true) && validText(release.notes, 5000) && unique(release.branches, branch => validText(branch.name, 1024, true) && validText(branch.summary, 5000) && own(statuses, branch.status)))) throw new Error('备份中包含无效的项目版本或分支。');
   const branchIds = releases.flatMap(release => release.branches.map(branch => branch.id));
   if (new Set(branchIds).size !== branchIds.length) throw new Error('备份中包含重复的分支记录。');
+  if (!unique(notes, note => validText(note.title, noteLimits.title, true) && validText(note.content, noteLimits.content) && own(noteTypes, note.type) && validTimestamp(note.createdAt) && validTimestamp(note.updatedAt))) throw new Error('备份中包含无效的笔记。');
 
   const taskById = new Map(tasks.map(task => [task.id, task]));
   return {
     boards: boards.map(({id, name, period, date, color, sort, order, sample}) => ({id, name, period, date, color, sort, order: [...new Set(order)].filter(key => taskById.get(key)?.boardId === id), sample: sample === true})),
     tasks: tasks.map(({id, boardId, title, due, priority, notes, doneAt, sample}) => ({id, boardId, title, due, priority, notes, doneAt, sample: sample === true})),
     releases: releases.map(({id, project, version, notes, branches, sample}) => ({id, project, version, notes, branches: branches.map(branch => ({id: branch.id, name: branch.name, summary: branch.summary, status: branch.status, sample: branch.sample === true})), sample: sample === true})),
+    notes: notes.map(({id, title, type, content, createdAt, updatedAt}) => ({id, title, type, content, createdAt, updatedAt})),
     positions: Object.fromEntries(boards.flatMap(board => {
       const value = data.positions?.[board.id];
       return point(value) ? [[board.id, {x: value.x, y: value.y}]] : [];
@@ -77,7 +80,7 @@ export function mergeBackup(current, imported) {
     releases[index] = {...meta, id: existing.id, branches};
   }
   return {
-    ...current, boards, tasks, releases,
+    ...current, boards, tasks, releases, notes: combine(current.notes ?? [], imported.notes ?? []),
     positions: {...imported.positions, ...current.positions},
     notified: {...imported.notified, ...current.notified},
     showDemo: current.showDemo || imported.showDemo,

@@ -1,8 +1,8 @@
-import {bounds, createSeed, dateKey, dueTime, groupProjects, id, normalizeRefs, parseRefText, periods, priorities, projectKey, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js?v=4';
-import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, icon, iconButton, mobileNav, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=4';
+import {bounds, createSeed, dateKey, dueTime, groupProjects, id, normalizeRefs, noteLimits, noteTypes, parseRefText, periods, priorities, projectKey, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js?v=5';
+import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, formatNoteDate, icon, iconButton, mobileNav, noteCards, notesPage, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=5';
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
-import {mergeBackup, readBackup, writeBackup} from './backup.js';
+import {mergeBackup, readBackup, writeBackup} from './backup.js?v=5';
 import {canPairMySql, checkMySqlConnection, connectMySql, hasSavedState, isLocalMySql, loadState, rememberMySql, requestSqlBackup, selectBrowserStorage, stateKey, storeState, usesMySql} from './state-store.js?v=2';
 import './books-page.js';
 
@@ -10,8 +10,8 @@ const main = document.querySelector('#main');
 const dialog = document.querySelector('#dialog');
 const toasts = document.querySelector('#toasts');
 const fallback = document.querySelector('#directory-fallback');
-const views = {boards: boardPage, releases: releasePage, completed: completedPage, json: jsonPage, books: () => '<workbench-books></workbench-books>'};
-const ui = {view: 'boards', date: dateKey(), period: 'week', allDates: false, completedFilter: '', completedScope: null, json: createJsonState()};
+const views = {boards: boardPage, releases: releasePage, completed: completedPage, notes: notesPage, json: jsonPage, books: () => '<workbench-books></workbench-books>'};
+const ui = {view: 'boards', date: dateKey(), period: 'week', allDates: false, completedFilter: '', completedScope: null, json: createJsonState(), notes: {query: '', type: ''}};
 let state;
 let onSubmit = null;
 let onInput = null;
@@ -93,6 +93,7 @@ function toast(message, taskId = '') {
 const findBoard = key => state.boards.find(board => board.id === key);
 const findTask = key => state.tasks.find(task => task.id === key);
 const findRelease = key => state.releases.find(release => release.id === key);
+const findNote = key => state.notes?.find(note => note.id === key);
 function findBranch(key) {
   const release = state.releases.find(item => item.branches.some(branch => branch.id === key));
   return release && {release, branch: release.branches.find(branch => branch.id === key)};
@@ -100,13 +101,13 @@ function findBranch(key) {
 function render() {
   const scroll = main.querySelector('.canvas-scroll');
   const left = scroll?.scrollLeft || 0;
-  document.querySelector('#sidebar').innerHTML = sidebar(ui.view, state);
+  document.querySelector('#sidebar').innerHTML = sidebar(ui.view, state, true);
   document.querySelector('#topbar').innerHTML = topbar(ui.view, state);
   if (ui.view === 'books' && main.querySelector('workbench-books')) {
-    main.querySelector('.mobile-nav').outerHTML = mobileNav(ui.view, state);
+    main.querySelector('.mobile-nav').outerHTML = mobileNav(ui.view, state, true);
     return;
   }
-  main.innerHTML = mobileNav(ui.view, state) + views[ui.view](state, ui);
+  main.innerHTML = mobileNav(ui.view, state, true) + views[ui.view](state, ui);
   sizeCanvas();
   const canvasScroll = main.querySelector('.canvas-scroll');
   if (canvasScroll) canvasScroll.scrollLeft = left;
@@ -394,8 +395,48 @@ function selectMatchingBranches(version) {
   dialog.querySelectorAll('input[name=branch]').forEach(input => { input.checked = versionMatches(input.value, version); });
 }
 
+function editNote(note) {
+  formDialog(note ? '编辑笔记' : '新建笔记', `<div class="note-editor-fields">
+    ${field('标题', input('title', note?.title, `required maxlength="${noteLimits.title}"`))}
+    ${field('类别', select('type', noteTypes, note?.type || ui.notes.type || 'study'))}
+    ${field('正文', textarea('content', note?.content, `maxlength="${noteLimits.content}"`))}</div>`, values => {
+    const title = values.get('title').trim();
+    if (!title) return formError('请输入笔记标题。');
+    const type = values.get('type');
+    const updatedAt = new Date().toISOString();
+    const changes = {title, type, content: values.get('content'), updatedAt};
+    if (note) Object.assign(note, changes);
+    else {
+      (state.notes ??= []).push({id: id(), createdAt: updatedAt, ...changes});
+      ui.notes.query = '';
+    }
+    if (ui.notes.type && ui.notes.type !== type) ui.notes.type = '';
+    commit(note ? '已更新笔记' : '已保存笔记');
+  });
+}
+
+function noteDetail(note) {
+  if (!note) return;
+  openDialog(note.title, `<p class="note-meta">${noteTypes[note.type]} · 更新于 ${e(formatNoteDate(note.updatedAt))}</p>
+    <div class="note-body">${note.content ? e(note.content) : '这条笔记还没有正文。'}</div>
+    <div class="dialog-actions">${action('删除笔记', 'delete-note', 'trash', {key: note.id, cls: 'left plain-danger'})}
+    ${action('编辑笔记', 'edit-note', 'edit', {key: note.id, cls: 'primary'})}</div>`);
+}
+
+function removeNote(note) {
+  if (!note) return;
+  confirmDialog('删除笔记', `将删除「${note.title}」。`, () => {
+    state.notes = state.notes.filter(item => item.id !== note.id);
+    commit('已删除笔记');
+  });
+}
+
+function updateNoteList() {
+  document.querySelector('#note-list').innerHTML = noteCards(state.notes, ui.notes);
+}
+
 function searchDialog() {
-  openDialog('搜索任务和分支', `<input id="global-search" type="search" aria-label="搜索记录" placeholder="输入任务、项目、版本或分支名"><div class="search-results"></div>`, {input: event => searchResults(event.target.value)});
+  openDialog('搜索记录', `<input id="global-search" type="search" aria-label="搜索记录" placeholder="搜索任务、项目版本、分支或笔记"><div class="search-results"></div>`, {input: event => searchResults(event.target.value)});
   searchResults('');
 }
 function searchResults(query) {
@@ -404,7 +445,8 @@ function searchResults(query) {
   const result = (title, subtitle, name, key) => `<button type="button" class="result-item" data-action="${name}" data-id="${key}"><strong>${e(title)}</strong><small>${e(subtitle)}</small></button>`;
   const tasks = state.tasks.filter(task => match(task.title, task.notes, findBoard(task.boardId)?.name)).map(task => result(task.title, `${task.doneAt ? '已完成' : '待办'} · ${findBoard(task.boardId)?.name || '任务'}`, 'task-detail', task.id));
   const branches = state.releases.flatMap(release => release.branches.filter(branch => match(branch.name, branch.summary, release.project, release.version)).map(branch => result(branch.name, `${release.project} · ${release.version}`, 'branch-detail', branch.id)));
-  dialog.querySelector('.search-results').innerHTML = [...tasks, ...branches].slice(0, 30).join('') || '<p class="help">没有匹配的记录。</p>';
+  const notes = (state.notes ?? []).filter(note => match(note.title, note.content)).map(note => result(note.title, noteTypes[note.type], 'note-detail', note.id));
+  dialog.querySelector('.search-results').innerHTML = [...tasks, ...branches, ...notes].slice(0, 30).join('') || '<p class="help">没有匹配的记录。</p>';
 }
 
 function remindersDialog(scoped = false) {
@@ -541,7 +583,7 @@ function switchToBrowser() {
 }
 
 function backupDialog() {
-  const description = usesMySql ? 'SQL 备份包含已保存到 MySQL 的记录，并会同时存到本机备份目录。JSON 备份可用于迁移工作台记录。' : '下载当前浏览器的待办和分支记录，或选择旧工作台导出的 JSON 备份。导入时会保留当前已有记录。';
+  const description = usesMySql ? 'SQL 和 JSON 备份包含待办、项目版本、分支和笔记。SQL 备份也会存到本机备份目录。' : '下载当前浏览器的待办、项目版本、分支和笔记。导入 JSON 备份时会保留当前已有记录。';
   const sqlDownload = usesMySql ? action('下载 SQL 备份', 'download-sql-backup', 'folder', {cls: 'primary'}) : '';
   formDialog('备份与导入', `<p>${description}</p>
     <div class="toolbar-group">${sqlDownload}${action('下载 JSON 备份', 'download-backup', 'folder')}</div>
@@ -561,7 +603,7 @@ function backupDialog() {
       state = next;
       if (form === dialog.querySelector('form')) dialog.close();
       render();
-      toast(`导入完成，读取 ${imported.boards.length} 个面板、${imported.tasks.length} 项任务、${imported.releases.length} 个项目版本。`);
+      toast(`读取了 ${imported.boards.length} 个面板、${imported.tasks.length} 项任务、${imported.releases.length} 个项目版本和 ${imported.notes.length} 条笔记。`);
       void checkReminders();
     } catch (error) {
       if (dialog.open && form === dialog.querySelector('form')) formError(error.name === 'QuotaExceededError' ? '浏览器空间不足，导入未保存。' : error.message);
@@ -622,6 +664,10 @@ const actions = {
   reminders: () => remindersDialog(),
   'enable-notifications': key => void enableNotifications(key === 'scoped'),
   search: searchDialog,
+  'new-note': () => editNote(),
+  'note-detail': key => noteDetail(findNote(key)),
+  'edit-note': key => { const note = findNote(key); if (note) editNote(note); },
+  'delete-note': key => removeNote(findNote(key)),
   'storage-settings': storageSettings,
   'forget-mysql': switchToBrowser,
   backup: backupDialog,
@@ -705,11 +751,19 @@ dialog.addEventListener('submit', event => {
 dialog.addEventListener('input', event => onInput?.(event));
 document.addEventListener('input', event => {
   if (event.target.id === 'json-input') onJsonInput(ui.json, event.target);
+  if (event.target.id === 'notes-query') {
+    ui.notes.query = event.target.value;
+    updateNoteList();
+  }
   if (event.target.id !== 'completed-filter') return;
   ui.completedFilter = event.target.value;
   document.querySelector('#completed-rows').innerHTML = completedRows(state, ui.completedFilter, ui.completedScope);
 });
 document.addEventListener('change', event => {
+  if (event.target.id === 'notes-type') {
+    ui.notes.type = event.target.value;
+    updateNoteList();
+  }
   if (event.target.id === 'json-indent') {
     ui.json.indent = event.target.value;
     if (ui.json.output) formatJsonInput(ui.json);

@@ -4,6 +4,8 @@ export const priorities = {
 };
 export const periods = {day: '日', week: '周', month: '月'};
 export const statuses = {doing: '开发中', review: '待合并', merged: '已合并'};
+export const noteTypes = {study: '学习笔记', memo: '备忘录'};
+export const noteLimits = {title: 120, content: 100_000};
 
 export const projectKey = name => name.trim().toLowerCase();
 export function groupProjects(releases) {
@@ -104,7 +106,7 @@ export function createSeed(now = new Date()) {
     {id: 'sample-branch-2', name: 'feature/button-multi-press', summary: '补充双击与长按事件上报', status: 'review', sample: true},
     {id: 'sample-branch-3', name: 'bugfix/ota-reporting', summary: '修复 OTA 后属性上报', status: 'merged', sample: true},
   ]}];
-  return {boards, tasks, releases, notified: {}, positions: {}, settings: {layout: 'grid', panelOrder: 'asc'}, showDemo: true};
+  return {boards, tasks, releases, notes: [], notified: {}, positions: {}, settings: {layout: 'grid', panelOrder: 'asc'}, showDemo: true};
 }
 
 export function parseRefText(text) {

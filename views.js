@@ -1,4 +1,4 @@
-import {bounds, dateKey, dueTime, groupProjects, periods, periodLabel, priorities, shortDay, statuses, taskOrder, upcoming} from './model.js?v=4';
+import {bounds, dateKey, dueTime, groupProjects, noteTypes, periods, periodLabel, priorities, shortDay, statuses, taskOrder, upcoming} from './model.js?v=5';
 
 const paths = {
   logo: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 4 2.5 2.5L22 15',
@@ -31,25 +31,25 @@ export const e = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':
 export const action = (label, name, glyph, {key = '', cls = '', attrs = ''} = {}) => `<button type="button" class="button ${cls}" data-action="${name}" data-id="${e(key)}" ${attrs}>${glyph ? icon(glyph) : ''}${label}</button>`;
 export const iconButton = (label, name, glyph, {key = '', cls = '', attrs = ''} = {}) => `<button type="button" class="icon-button ${cls}" data-action="${name}" data-id="${e(key)}" title="${e(label)}" aria-label="${e(label)}" ${attrs}>${icon(glyph)}</button>`;
 export const empty = (glyph, title, message, button = '') => `<div class="empty">${icon(glyph)}<strong>${title}</strong><p>${message}</p>${button}</div>`;
-export const viewLabels = {boards: '待办面板', releases: '项目版本', completed: '已完成的任务', json: 'JSON 格式化', books: '书库'};
+export const viewLabels = {boards: '待办面板', releases: '项目版本', completed: '已完成的任务', notes: '笔记', json: 'JSON 格式化', books: '书库'};
 
-function nav(view, state) {
+function nav(view, state, includeNotes) {
   const count = state.tasks.filter(task => task.doneAt).length;
-  return Object.entries(viewLabels).map(([name, label]) => {
-    const glyph = {boards: 'board', releases: 'git', completed: 'done', json: 'braces', books: 'book'}[name];
+  return Object.entries(viewLabels).filter(([name]) => includeNotes || name !== 'notes').map(([name, label]) => {
+    const glyph = {boards: 'board', releases: 'git', completed: 'done', notes: 'edit', json: 'braces', books: 'book'}[name];
     const selected = name === view;
     return `<button type="button" data-action="nav" data-id="${name}" class="nav-button ${selected ? 'active' : ''}" ${selected ? 'aria-current="page"' : ''}>${icon(glyph)}${label}${name === 'completed' && count ? `<span class="nav-count">${count}</span>` : ''}</button>`;
   }).join('');
 }
-export const mobileNav = (view, state) => `<nav class="mobile-nav" aria-label="工作区">${nav(view, state)}</nav>`;
-export function sidebar(view, state) {
+export const mobileNav = (view, state, includeNotes) => `<nav class="mobile-nav" aria-label="工作区">${nav(view, state, includeNotes)}</nav>`;
+export function sidebar(view, state, includeNotes) {
   return `<div class="brand"><span class="brand-icon">${icon('logo')}</span><div><strong class="brand-name">开发工作台</strong><span class="brand-subtitle">Workbench</span></div></div>
-    <div class="nav-label">工作区</div><nav class="nav" aria-label="工作区">${nav(view, state)}</nav>
+    <div class="nav-label">工作区</div><nav class="nav" aria-label="工作区">${nav(view, state, includeNotes)}</nav>
     <div class="sidebar-bottom">${state.showDemo ? `<div class="demo-card">当前包含示例记录<button type="button" data-action="clear-demo">清除示例数据</button></div>` : ''}<div class="workspace-note"><div class="avatar">${icon('person')}</div><strong>个人工作区</strong></div></div>`;
 }
 export function topbar(view, state) {
   return `<div class="breadcrumb"><span>工作区</span>${icon('right')}<strong>${viewLabels[view]}</strong></div>
-    <div class="top-actions"><button type="button" class="search-trigger" data-action="search" aria-label="搜索任务和分支">${icon('search')}<span>搜索记录</span><kbd>Ctrl K</kbd></button>${iconButton('备份与导入', 'backup', 'layers')}
+    <div class="top-actions"><button type="button" class="search-trigger" data-action="search" aria-label="搜索记录">${icon('search')}<span>搜索记录</span><kbd>Ctrl K</kbd></button>${iconButton('备份与导入', 'backup', 'layers')}
     <button type="button" class="icon-button" data-action="reminders" title="截止提醒" aria-label="截止提醒">${icon('bell')}${state.tasks.some(task => upcoming(task)) ? '<span class="notice-dot"></span>' : ''}</button></div>`;
 }
 export const heading = (title, desc, buttons = '') => `<div class="page-heading"><div><h1>${title}</h1><p>${desc}</p></div>${buttons ? `<div class="heading-actions">${buttons}</div>` : ''}</div>`;
@@ -130,6 +130,33 @@ export function releasePage(state) {
     ${action('添加版本', 'new-release', 'plus', {key: project.name})}</header>
     <div class="project-versions">${project.releases.map(releaseCard).join('')}</div></section>`).join('');
   return `${heading('项目版本', '在项目下管理版本，在版本下跟踪分支。', action('导入本地 Git', 'import', 'folder') + action('新建项目', 'new-release', 'plus', {cls: 'primary'}))}<div class="release-list">${cards || empty('git', '还没有项目版本', '新建项目并添加首个版本，或从本地 Git 导入。')}</div>`;
+}
+
+const noteDateFormat = new Intl.DateTimeFormat('zh-CN', {dateStyle: 'medium', timeStyle: 'short'});
+export const formatNoteDate = value => noteDateFormat.format(new Date(value));
+
+export function noteCards(notes = [], {query, type}) {
+  const term = query.trim().toLowerCase();
+  const visible = notes.filter(note => (!type || note.type === type) &&
+    [note.title, note.content].some(text => text.toLowerCase().includes(term)))
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  if (!visible.length) return notes.length
+    ? empty('search', '没有符合条件的笔记', '试试其他关键词或类别。')
+    : empty('edit', '还没有笔记', '新建一条学习笔记或备忘录。');
+
+  return `<div class="note-grid">${visible.map(note => `<article class="note-card">
+    <span class="note-type">${noteTypes[note.type]}</span>
+    <h2><button class="table-link" type="button" data-action="note-detail" data-id="${e(note.id)}">${e(note.title)}</button></h2>
+    ${note.content ? `<p class="note-preview">${e(note.content.slice(0, 220))}${note.content.length > 220 ? '…' : ''}</p>` : ''}
+    <time datetime="${e(note.updatedAt)}">${e(formatNoteDate(note.updatedAt))}</time>
+    </article>`).join('')}</div>`;
+}
+
+export function notesPage(state, ui) {
+  return `${heading('笔记', '记录学习心得和日常备忘。', action('新建笔记', 'new-note', 'plus', {cls: 'primary'}))}
+    <div class="notes-controls"><input type="search" id="notes-query" aria-label="搜索笔记" placeholder="搜索标题或正文" value="${e(ui.notes.query)}">
+    <select id="notes-type" aria-label="笔记类别"><option value="">全部类别</option>${Object.entries(noteTypes).map(([key, label]) => `<option value="${key}" ${ui.notes.type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+    <div id="note-list">${noteCards(state.notes, ui.notes)}</div>`;
 }
 
 export function completedRows(state, filter, scope) {
