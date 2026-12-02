@@ -1,7 +1,7 @@
 import {bounds, createSeed, dateKey, dueTime, groupProjects, id, normalizeRefs, noteLimits, noteTypes, parseRefText, periods, priorities, projectKey, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js?v=5';
 import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, formatNoteDate, icon, iconButton, mobileNav, noteCards, notesPage, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=9';
 import {refsFromDirectory, refsFromFiles} from './git.js';
-import {copyJson, createJsonState, fillJson, formatJsonInput, jsonPage, onJsonInput} from './json-page.js';
+import './json-page.js?v=2';
 import {mergeBackup, readBackup, writeBackup} from './backup.js?v=5';
 import {renderNoteMarkdown} from './note-markdown.js';
 import {canPairMySql, checkMySqlConnection, connectMySql, hasSavedState, isLocalMySql, loadState, rememberMySql, requestSqlBackup, selectBrowserStorage, stateKey, storeState, usesMySql} from './state-store.js?v=2';
@@ -10,9 +10,10 @@ const main = document.querySelector('#main');
 const dialog = document.querySelector('#dialog');
 const toasts = document.querySelector('#toasts');
 const fallback = document.querySelector('#directory-fallback');
-const views = {boards: boardPage, releases: releasePage, completed: completedPage, notes: notesPage, json: jsonPage};
-const ui = {view: 'boards', date: dateKey(), period: 'week', allDates: false, completedFilter: '', completedScope: null, json: createJsonState(), notes: {queries: {study: '', memo: ''}, type: 'study'}};
+const views = {boards: boardPage, releases: releasePage, completed: completedPage, notes: notesPage};
+const ui = {view: 'boards', date: dateKey(), period: 'week', allDates: false, completedFilter: '', completedScope: null, notes: {queries: {study: '', memo: ''}, type: 'study'}};
 let state;
+let jsonWorkspace;
 let onSubmit = null;
 let onInput = null;
 let worker = null;
@@ -103,7 +104,18 @@ function render() {
   const left = scroll?.scrollLeft || 0;
   document.querySelector('#sidebar').innerHTML = sidebar(ui.view, state, true);
   document.querySelector('#topbar').innerHTML = topbar(ui.view, state);
-  main.innerHTML = mobileNav(ui.view, state, true) + views[ui.view](state, ui);
+  const navigation = mobileNav(ui.view, state, true);
+  if (ui.view === 'json') {
+    jsonWorkspace ??= document.createElement('workbench-json');
+    if (jsonWorkspace.parentElement === main) {
+      main.querySelector('.mobile-nav').outerHTML = navigation;
+    } else {
+      main.innerHTML = navigation;
+      main.append(jsonWorkspace);
+    }
+    return;
+  }
+  main.innerHTML = navigation + views[ui.view](state, ui);
   sizeCanvas();
   const canvasScroll = main.querySelector('.canvas-scroll');
   if (canvasScroll) canvasScroll.scrollLeft = left;
@@ -769,10 +781,6 @@ const actions = {
   import: () => importDialog(),
   'pick-git': () => void pickDirectory(),
   'check-import': key => dialog.querySelectorAll('input[name=branch]').forEach(input => { input.checked = key === 'all'; }),
-  'json-format': () => formatJsonInput(ui.json),
-  'json-example': () => fillJson(ui.json, true),
-  'json-clear': () => fillJson(ui.json),
-  'json-copy': () => void copyJson(ui.json, toast),
   'close-dialog': () => dialog.close(),
   'close-toast': (_key, button) => button.closest('.toast').remove(),
 };
@@ -799,7 +807,6 @@ dialog.addEventListener('submit', event => {
 });
 dialog.addEventListener('input', event => onInput?.(event));
 document.addEventListener('input', event => {
-  if (event.target.id === 'json-input') onJsonInput(ui.json, event.target);
   if (event.target.id === 'notes-query') {
     ui.notes.queries[ui.notes.type] = event.target.value;
     updateNoteList();
@@ -810,14 +817,6 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', event => {
   if (event.target.id === 'note-markdown-file') void importNoteMarkdown(event.target);
-  if (event.target.id === 'json-indent') {
-    ui.json.indent = event.target.value;
-    if (ui.json.output) formatJsonInput(ui.json);
-  }
-  if (event.target.id === 'json-expand') {
-    ui.json.expand = event.target.checked;
-    if (ui.json.output) formatJsonInput(ui.json);
-  }
   if (event.target.id === 'panel-order') {
     state.settings.panelOrder = event.target.value;
     commit();
@@ -834,10 +833,6 @@ document.addEventListener('keydown', event => {
     const type = event.key === 'Home' ? 'study' : event.key === 'End' ? 'memo' : ui.notes.type === 'study' ? 'memo' : 'study';
     switchNotesType(type);
     return;
-  }
-  if (event.target.id === 'json-input' && (event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-    event.preventDefault();
-    formatJsonInput(ui.json);
   }
   if (state && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
