@@ -126,11 +126,12 @@ function boardCalendar(state, date) {
   });
   const rows = [];
   for (let index = 0; index < cells.length; index += 7) rows.push(`<tr>${cells.slice(index, index + 7).join('')}</tr>`);
-  return `${heading('面板日历', '按面板日期查看日、周、月记录，点击日期打开当天的面板。', action('返回面板', 'close-calendar', 'left'))}
+  return `<div class="calendar-heading"><h1>面板日历</h1>${action('返回面板', 'close-calendar', 'left')}</div>
     <section class="calendar" aria-labelledby="calendar-month-title">
+      <span id="calendar-month-title" hidden>${e(periodLabel(date, 'month'))}</span>
       <header class="calendar-toolbar">
-        <div class="toolbar-group"><h2 id="calendar-month-title">${e(periodLabel(date, 'month'))}</h2>${action('本月', 'calendar-today', '')}</div>
-        <div class="toolbar-group">${iconButton('上个月', 'step-calendar', 'left', {key: '-1'})}<input type="month" id="calendar-month" aria-label="跳转月份" min="0100-01" max="9999-12" value="${first.slice(0, 7)}">${iconButton('下个月', 'step-calendar', 'right', {key: '1'})}</div>
+        ${action('本月', 'calendar-today', '')}
+        <div class="calendar-month-controls">${iconButton('上个月', 'step-calendar', 'left', {key: '-1'})}<input type="month" id="calendar-month" aria-label="跳转月份" min="0100-01" max="9999-12" value="${first.slice(0, 7)}">${iconButton('下个月', 'step-calendar', 'right', {key: '1'})}</div>
       </header>
       <table class="calendar-grid" aria-labelledby="calendar-month-title">
         <thead><tr>${Array.from('一二三四五六日', day => `<th scope="col">周${day}</th>`).join('')}</tr></thead>
