@@ -1,4 +1,4 @@
-import {bounds, dateKey, dueTime, groupProjects, noteTypes, periods, periodLabel, priorities, shortDay, statuses, taskOrder, upcoming} from './model.js?v=5';
+import {bounds, dateKey, dueTime, groupProjects, noteTypes, parseDay, periods, periodLabel, priorities, shiftDate, shortDay, statuses, taskOrder, upcoming} from './model.js?v=5';
 
 const paths = {
   logo: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 4 2.5 2.5L22 15',
@@ -65,15 +65,15 @@ export function formatDone(value) {
   return `${shortDay(dateKey(date))} ${date.toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'})}`;
 }
 
-function overview(tasks, date, period, allDates) {
+function overview(tasks, date, period) {
   const completed = tasks.filter(task => task.doneAt).length;
   const remaining = tasks.length - completed;
   const soon = tasks.filter(task => upcoming(task)).length;
   const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0;
   const current = bounds(dateKey(), period)[0] === bounds(date, period)[0];
-  const title = allDates ? '全部日期进度' : current ? {day: '今日进度', week: '本周进度', month: '本月进度'}[period] : `${periods[period]}计划进度`;
+  const title = current ? {day: '今日进度', week: '本周进度', month: '本月进度'}[period] : `${periods[period]}计划进度`;
   const stat = (label, value, glyph, name) => `<button type="button" class="stat" data-action="${name}"><span>${icon(glyph)}${label}</span><strong>${value}</strong></button>`;
-  return `<section class="overview" aria-labelledby="overview-title"><div><div class="overview-date">${icon('calendar')}${allDates ? `全部${periods[period]}面板` : e(periodLabel(date, period))}</div><h2 id="overview-title">${title}</h2><div class="progress-line"><div class="meter" role="progressbar" aria-label="完成度" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div><span>${progress}% 已完成</span></div></div>
+  return `<section class="overview" aria-labelledby="overview-title"><div><div class="overview-date">${icon('calendar')}${e(periodLabel(date, period))}</div><h2 id="overview-title">${title}</h2><div class="progress-line"><div class="meter" role="progressbar" aria-label="完成度" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div><span>${progress}% 已完成</span></div></div>
     <div class="stats">${stat('待处理', remaining, 'board', 'jump-boards')}${stat('即将到期', soon, 'clock', 'scope-reminders')}${stat('已完成', completed, 'done', 'scope-completed')}</div></section>`;
 }
 
@@ -96,22 +96,64 @@ function boardCard(board, state, position) {
 
 export function visibleBoards(state, ui) {
   const [start, end] = bounds(ui.date, ui.period);
-  return state.boards.filter(board => board.period === ui.period && (ui.allDates || (board.date >= start && board.date <= end)))
+  return state.boards.filter(board => ui.exactDate ? board.date === ui.date : board.period === ui.period && board.date >= start && board.date <= end)
     .sort((a, b) => (state.settings.panelOrder === 'desc' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || a.name.localeCompare(b.name, 'zh-CN'));
 }
+
+function calendarDay(date, boards, today) {
+  const isToday = date === today;
+  const names = boards.slice(0, 2).map(board => `<span class="calendar-panel-name">${e(board.name)}</span>`).join('');
+  return `<td><button type="button" class="calendar-day${boards.length ? ' has-panels' : ''}" data-action="calendar-date" data-id="${date}" aria-label="${e(periodLabel(date, 'day'))}${isToday ? '，今天' : ''}，${boards.length} 个面板"${isToday ? ' aria-current="date"' : ''}>
+    <span class="calendar-day-header"><time datetime="${date}">${Number(date.slice(8))}</time>${boards.length ? `<span class="calendar-count">${boards.length} 个</span>` : ''}</span>
+    ${names}</button></td>`;
+}
+
+function boardCalendar(state, date) {
+  const today = dateKey();
+  const [first, last] = bounds(date, 'month');
+  const offset = (parseDay(first).getDay() + 6) % 7;
+  const days = Number(last.slice(8));
+  const panels = new Map();
+  for (const board of state.boards) {
+    if (board.date < first || board.date > last) continue;
+    if (!panels.has(board.date)) panels.set(board.date, []);
+    panels.get(board.date).push(board);
+  }
+  const cells = Array.from({length: Math.ceil((offset + days) / 7) * 7}, (_, index) => {
+    if (index < offset || index >= offset + days) return '<td class="calendar-blank"></td>';
+    const key = shiftDate(first, index - offset);
+    return calendarDay(key, panels.get(key) || [], today);
+  });
+  const rows = [];
+  for (let index = 0; index < cells.length; index += 7) rows.push(`<tr>${cells.slice(index, index + 7).join('')}</tr>`);
+  return `${heading('面板日历', '按面板日期查看日、周、月记录，点击日期打开当天的面板。', action('返回面板', 'close-calendar', 'left'))}
+    <section class="calendar" aria-labelledby="calendar-month-title">
+      <header class="calendar-toolbar">
+        <div class="toolbar-group"><h2 id="calendar-month-title">${e(periodLabel(date, 'month'))}</h2>${action('本月', 'calendar-today', '')}</div>
+        <div class="toolbar-group">${iconButton('上个月', 'step-calendar', 'left', {key: '-1'})}<input type="month" id="calendar-month" aria-label="跳转月份" min="0100-01" max="9999-12" value="${first.slice(0, 7)}">${iconButton('下个月', 'step-calendar', 'right', {key: '1'})}</div>
+      </header>
+      <table class="calendar-grid" aria-labelledby="calendar-month-title">
+        <thead><tr>${Array.from('一二三四五六日', day => `<th scope="col">周${day}</th>`).join('')}</tr></thead>
+        <tbody>${rows.join('')}</tbody>
+      </table>
+    </section>`;
+}
+
 export function boardPage(state, ui) {
+  if (ui.calendarMonth) return boardCalendar(state, ui.calendarMonth);
   const boards = visibleBoards(state, ui);
   const ids = new Set(boards.map(board => board.id));
   const free = state.settings.layout === 'free';
+  const period = ui.exactDate ? 'day' : ui.period;
   const cards = free
     ? `<p class="custom-hint">按住面板右上角的移动图标拖动，或点击图标输入坐标。</p><div class="canvas-scroll"><div class="canvas">${boards.map((board, index) => boardCard(board, state, state.positions[board.id] || {x: 12 + (index % 3) * 325, y: 12 + Math.floor(index / 3) * 432})).join('')}</div></div>`
     : `<div class="boards">${boards.map(board => boardCard(board, state)).join('')}</div>`;
-  return `${heading('待办工作台', '按日、周、月组织待办，随时查看截止时间和完成进度。', action('新建面板', 'new-board', 'plus', {cls: 'primary'}))}
-    ${overview(state.tasks.filter(task => ids.has(task.boardId)), ui.date, ui.period, ui.allDates)}
+  return `${heading('待办工作台', '按日、周、月组织待办，随时查看截止时间和完成进度。', action('日历总览', 'open-calendar', 'calendar') + action('新建面板', 'new-board', 'plus', {cls: 'primary'}))}
+    ${overview(state.tasks.filter(task => ids.has(task.boardId)), ui.date, period)}
     <section class="board-section" id="task-boards" aria-labelledby="boards-title"><div class="section-heading"><h2 id="boards-title">我的面板</h2><span class="count-badge">${boards.length}</span></div>
-    <div class="board-toolbar"><div class="toolbar-group"><div class="segmented" aria-label="时间维度">${Object.entries(periods).map(([name, label]) => `<button type="button" data-action="period" data-id="${name}" class="${ui.period === name ? 'active' : ''}" aria-pressed="${ui.period === name}">${label}</button>`).join('')}</div>
-    <div class="date-switch">${iconButton('上一时间段', 'step-date', 'left', {key: '-1', cls: 'subtle compact', attrs: ui.allDates ? 'disabled' : ''})}<span>${ui.allDates ? '全部日期' : e(periodLabel(ui.date, ui.period))}</span>${iconButton('下一时间段', 'step-date', 'right', {key: '1', cls: 'subtle compact', attrs: ui.allDates ? 'disabled' : ''})}</div>
-    ${action(ui.allDates ? '仅当前时段' : '全部日期', 'all-dates', '', {cls: ui.allDates ? 'selected' : '', attrs: `aria-pressed="${ui.allDates}"`})}</div>
+    <div class="board-toolbar"><div class="toolbar-group"><div class="segmented" aria-label="时间维度">${Object.entries(periods).map(([name, label]) => `<button type="button" data-action="period" data-id="${name}" class="${!ui.exactDate && ui.period === name ? 'active' : ''}" aria-pressed="${!ui.exactDate && ui.period === name}">${label}</button>`).join('')}
+    <button type="button" data-action="exact-date" class="${ui.exactDate ? 'active' : ''}" aria-pressed="${ui.exactDate}">当天全部</button></div>
+    <div class="date-switch">${iconButton('上一时间段', 'step-date', 'left', {key: '-1', cls: 'subtle compact'})}<span>${e(periodLabel(ui.date, period))}</span>${iconButton('下一时间段', 'step-date', 'right', {key: '1', cls: 'subtle compact'})}</div></div>
     <div class="toolbar-group"><label class="toolbar-select"><select id="panel-order" aria-label="面板日期排序" ${free ? 'disabled' : ''}><option value="asc">日期升序</option><option value="desc" ${state.settings.panelOrder === 'desc' ? 'selected' : ''}>日期降序</option></select>${icon('down')}</label>
     ${action(free ? '自由布局' : '日期布局', 'toggle-layout', free ? 'move' : 'layout', {cls: free ? 'selected' : '', attrs: `aria-pressed="${free}" title="切换日期布局和自由布局"`})}</div></div>
     ${boards.length ? cards : empty('board', '这个时段还没有面板', '新建面板，或切换日期查看其他计划。', action('新建面板', 'new-board', 'plus'))}</section>`;

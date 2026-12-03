@@ -1,5 +1,5 @@
 import {bounds, createSeed, dateKey, dueTime, groupProjects, id, normalizeRefs, noteLimits, noteTypes, parseRefText, periods, priorities, projectKey, reminderKey, statuses, stepPeriod, taskOrder, upcoming, versionMatches} from './model.js?v=5';
-import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, formatNoteDate, icon, iconButton, mobileNav, noteCards, notesPage, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=9';
+import {action, boardPage, completedPage, completedRows, e, formatDone, formatDue, formatNoteDate, icon, iconButton, mobileNav, noteCards, notesPage, releasePage, sidebar, topbar, visibleBoards} from './views.js?v=10';
 import {refsFromDirectory, refsFromFiles} from './git.js';
 import './json-page.js?v=2';
 import {mergeBackup, readBackup, writeBackup} from './backup.js?v=5';
@@ -11,7 +11,7 @@ const dialog = document.querySelector('#dialog');
 const toasts = document.querySelector('#toasts');
 const fallback = document.querySelector('#directory-fallback');
 const views = {boards: boardPage, releases: releasePage, completed: completedPage, notes: notesPage};
-const ui = {view: 'boards', date: dateKey(), period: 'week', allDates: false, completedFilter: '', completedScope: null, notes: {queries: {study: '', memo: ''}, type: 'study'}};
+const ui = {view: 'boards', date: dateKey(), period: 'week', exactDate: false, calendarMonth: '', completedFilter: '', completedScope: null, notes: {queries: {study: '', memo: ''}, type: 'study'}};
 let state;
 let jsonWorkspace;
 let onSubmit = null;
@@ -128,6 +128,11 @@ function navigate(view, scope = null) {
   main.focus({preventScroll: true});
   window.scrollTo(0, 0);
 }
+function showCalendarMonth(date, focus) {
+  ui.calendarMonth = date;
+  render();
+  main.querySelector(focus)?.focus({preventScroll: true});
+}
 function commit(message = '') {
   void save(message);
   dialog.close();
@@ -178,7 +183,7 @@ function editBoard(board) {
   const adding = !board;
   formDialog(adding ? '新建面板' : '编辑面板',
     field('面板名称', input('name', board?.name, 'required maxlength="80" placeholder="例如：设备适配"')) +
-    `<div class="field-grid">${field('时间维度', select('period', periods, board?.period || ui.period))}${field('面板日期', input('date', board?.date || ui.date, 'type="date" required'))}</div>` +
+    `<div class="field-grid">${field('时间维度', select('period', periods, board?.period || (ui.exactDate ? 'day' : ui.period)))}${field('面板日期', input('date', board?.date || ui.date, 'type="date" required'))}</div>` +
     field('面板颜色', select('color', {indigo: '靛蓝', teal: '青绿', amber: '琥珀'}, board?.color || 'indigo')),
     values => {
       const name = values.get('name').trim();
@@ -707,9 +712,19 @@ async function downloadSqlBackup(button) {
 
 const actions = {
   nav: key => navigate(key),
-  period: key => { ui.period = key; render(); },
-  'step-date': key => { ui.date = stepPeriod(ui.date, ui.period, Number(key)); render(); },
-  'all-dates': () => { ui.allDates = !ui.allDates; render(); },
+  period: key => { ui.period = key; ui.exactDate = false; render(); },
+  'exact-date': () => { ui.exactDate = true; render(); },
+  'step-date': key => { ui.date = stepPeriod(ui.date, ui.exactDate ? 'day' : ui.period, Number(key)); render(); },
+  'open-calendar': () => { ui.calendarMonth = ui.date; navigate('boards'); },
+  'close-calendar': () => { ui.calendarMonth = ''; navigate('boards'); },
+  'step-calendar': key => showCalendarMonth(stepPeriod(ui.calendarMonth, 'month', Number(key)), `[data-action="step-calendar"][data-id="${key}"]`),
+  'calendar-today': () => showCalendarMonth(dateKey(), '[data-action="calendar-today"]'),
+  'calendar-date': key => {
+    ui.date = key;
+    ui.exactDate = true;
+    ui.calendarMonth = '';
+    navigate('boards');
+  },
   'toggle-layout': () => {
     state.settings.layout = state.settings.layout === 'free' ? 'grid' : 'free';
     commit();
@@ -817,6 +832,9 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', event => {
   if (event.target.id === 'note-markdown-file') void importNoteMarkdown(event.target);
+  if (event.target.id === 'calendar-month' && event.target.validity.valid && /^\d{4}-\d{2}$/.test(event.target.value)) {
+    showCalendarMonth(`${event.target.value}-01`, '#calendar-month');
+  }
   if (event.target.id === 'panel-order') {
     state.settings.panelOrder = event.target.value;
     commit();
